@@ -1,0 +1,343 @@
+# Kontrak API — Smart Breeding Domba
+## Repo: server-laravel (dokumen otoritatif)
+
+> **Status:** Dokumen ini adalah **satu-satunya sumber kebenaran** untuk kontrak API. Repo client-flutter tidak menduplikasi isi lengkap dokumen ini — cukup merujuk ke sini (lihat `README.md` client repo). Setiap PR yang mengubah/menambah endpoint **wajib** memperbarui dokumen ini di PR yang sama.
+
+---
+
+## 1. Konvensi Umum
+
+### 1.1 Base URL & Versioning
+```
+https://<host>/api/v1/...
+```
+Prefix `/v1` dipasang sejak awal di semua route — perubahan breaking di masa depan memakai `/v2`, bukan mengubah `/v1` yang sudah dipakai client.
+
+### 1.2 Autentikasi
+- Header wajib di semua endpoint kecuali `POST /auth/login`: `Authorization: Bearer <token>` (token dari Laravel Sanctum)
+- Endpoint yang gagal autentikasi → `401 Unauthorized`
+- Endpoint yang berhasil autentikasi tapi role tidak diizinkan → `403 Forbidden`
+- **Rate limiting login:** `POST /auth/login` dibatasi dua lapis (Laravel `throttle` middleware): **20 percobaan/menit per IP** dan **5 percobaan/menit per kombinasi email+IP**. Batas per IP wajib ada — batas email+IP saja bisa dilewati dengan mengganti-ganti email dari IP yang sama.
+
+### 1.3 Response Envelope
+
+**Sukses:**
+```json
+{
+  "success": true,
+  "data": { ... },
+  "meta": { ... }
+}
+```
+
+**Error:**
+```json
+{
+  "success": false,
+  "message": "Ringkasan error dalam bahasa manusia",
+  "errors": {
+    "field_x": ["Pesan validasi spesifik"]
+  }
+}
+```
+
+### 1.4 Kode Status HTTP
+
+| Kode | Dipakai untuk |
+|---|---|
+| 200 | Sukses (GET, PUT/PATCH, aksi tanpa membuat resource baru) |
+| 201 | Sukses membuat resource baru (POST) |
+| 400 | Request tidak valid (format salah) |
+| 401 | Tidak terautentikasi |
+| 403 | Terautentikasi tapi tidak diizinkan (role salah) |
+| 404 | Resource tidak ditemukan |
+| 409 | Konflik (mis. `tag_id` duplikat) |
+| 422 | Gagal validasi field |
+| 429 | Rate limit terlampaui |
+| 500 | Error server |
+
+### 1.5 Pagination (Cursor-Based)
+
+Dipakai di semua endpoint daftar (`GET` collection). Asumsi UI Flutter: **infinite scroll**, bukan navigasi halaman bernomor.
+
+**Query parameter:**
+- `cursor` (opsional, base64 — kosong berarti dari awal)
+- `limit` (opsional, default 20, maksimum 100)
+
+**Response `meta`:**
+```json
+"meta": {
+  "next_cursor": "aWQ6MTIz",
+  "has_more": true
+}
+```
+
+Cursor bersifat **opaque** — client tidak boleh mengasumsikan format internalnya, hanya meneruskan nilai `next_cursor` apa adanya. Server memakai `cursorPaginate()` bawaan Laravel: urutan `id ASC` untuk daftar umum, `id DESC` untuk `AuditLog` (entri terbaru dulu).
+
+### 1.6 Konvensi Penamaan
+- URL path: `kebab-case`, jamak untuk collection (`/domba` — pengecualian karena "domba" sudah bentuk jamak dalam Bahasa Indonesia, tetap dipakai apa adanya tanpa akhiran)
+- Field JSON: `snake_case`, konsisten dengan nama kolom database (memudahkan mapping Eloquent, mengurangi transformasi manual di kedua sisi)
+- Idempotency key: endpoint yang ditulis dari alur offline-sync (lihat 3.3) wajib menerima `client_uuid` yang dibuat di sisi Flutter saat data pertama kali disimpan lokal — dipakai server untuk mencegah duplikasi saat retry sync setelah koneksi terputus di tengah request.
+
+---
+
+## 2. Modul 5 — Autentikasi
+
+| Method | Path | Role | Deskripsi |
+|---|---|---|---|
+| POST | `/auth/login` | Publik | Login, mengembalikan token Sanctum |
+| POST | `/auth/logout` | Admin, Peternak | Mencabut token aktif |
+| GET | `/auth/me` | Admin, Peternak | Data pengguna yang sedang login (termasuk `role`) |
+
+**POST /auth/login**
+```json
+// Request
+{ "email": "...", "password": "..." }
+// Response 200
+{ "success": true, "data": { "token": "...", "user": { "id": 1, "nama": "...", "role": "admin" } } }
+// Response 401 jika kredensial salah
+```
+
+---
+
+## 3. Modul 1 — Manajemen Data Domba
+
+| Method | Path | Role | Deskripsi |
+|---|---|---|---|
+| GET | `/domba` | Admin, Peternak | Daftar domba (cursor pagination, filter, pencarian) |
+| GET | `/domba/{id}` | Admin, Peternak | Detail satu domba |
+| POST | `/domba` | Admin, Peternak | Tambah domba baru (peternak → status pending) |
+| PUT | `/domba/{id}` | Admin | Edit data domba (termasuk sire_id/dam_id) |
+| POST | `/domba/{id}/verify` | Admin | Verifikasi entri pending |
+| POST | `/domba/bulk-verify` | Admin | Verifikasi massal (array id) |
+| POST | `/domba/{id}/deactivate` | Admin | Nonaktifkan domba (bukan hapus fisik) |
+| POST | `/domba/import` | Admin | Upload CSV, memicu job async |
+| GET | `/domba/import/{job_id}/status` | Admin | Polling status job import |
+| GET | `/domba/import/{job_id}/errors` | Admin | Daftar baris yang gagal diimpor + alasan |
+
+**GET /domba** — query params: `cursor`, `limit`, `status` (aktif/breeding_stock/non_aktif), `status_verifikasi`, `jenis_kelamin`, `ras`, `search` (cocok ke `tag_id`/`nama`)
+
+**POST /domba** (oleh peternak)
+```json
+// Request
+{ "tag_id": "D-2001", "nama": "...", "jenis_kelamin": "betina", "tanggal_lahir": "2026-01-10", "ras": "Dorper", "kandang": "Kandang A" }
+// Response 201 — sire_id/dam_id TIDAK diterima dari peternak, selalu null di sini, diisi admin saat verify
+{ "success": true, "data": { "id": 501, "status_verifikasi": "pending", ... } }
+```
+
+**POST /domba/{id}/verify** (khusus admin)
+```json
+// Request — is_foundation_stock=true jika sire_id/dam_id sengaja tidak diisi (ternak dari luar)
+{ "tag_id": "RA-1206", "sire_id": 12, "dam_id": 34, "is_foundation_stock": false }
+// Response 200
+{ "success": true, "data": { "id": 501, "status_verifikasi": "terverifikasi" } }
+```
+
+**POST /domba/bulk-verify**
+```json
+// Request
+{ "ids": [501, 502, 503] }
+// Response 200 — dibungkus transaction, all-or-nothing per baris yang gagal validasi dilaporkan terpisah
+{ "success": true, "data": { "berhasil": [501, 502], "gagal": [{ "id": 503, "alasan": "tag_id duplikat" }] } }
+```
+
+**POST /domba/{id}/deactivate** (khusus admin) — "hapus" dalam sistem ini selalu berarti **penonaktifan**, bukan hapus fisik
+```json
+// Request (alasan opsional)
+{ "alasan": "dijual" }
+// Response 200
+{ "success": true, "data": { "id": 501, "status": "non_aktif" } }
+```
+> Tidak ada endpoint `DELETE`. Data tetap tersimpan (menjaga integritas silsilah) dan aksi tercatat di audit log. Reaktivasi dilakukan admin lewat `PUT /domba/{id}` dengan `status` baru.
+
+**POST /domba/import**
+```
+Content-Type: multipart/form-data
+file: <csv>
+```
+```json
+// Response 202 (Accepted — job berjalan async, bukan langsung selesai)
+{ "success": true, "data": { "job_id": "abc-123", "status": "queued" } }
+```
+
+**GET /domba/import/{job_id}/status**
+```json
+{ "success": true, "data": { "status": "completed", "total_baris": 2000, "berhasil": 1985, "gagal": 15, "detail_gagal_url": "/domba/import/abc-123/errors" } }
+```
+
+---
+
+## 4. Modul 2 — Pedigree Viewer
+
+| Method | Path | Role | Deskripsi |
+|---|---|---|---|
+| GET | `/domba/{id}/pedigree` | Admin, Peternak | Pohon silsilah individu |
+
+**GET /domba/{id}/pedigree?arah=leluhur&kedalaman=4**
+- `arah`: `leluhur` (ke atas) atau `keturunan` (ke bawah)
+- `kedalaman`: default 4, maksimum 6 (dibatasi — traversal terlalu dalam mahal secara query meski pakai CTE)
+```json
+{
+  "success": true,
+  "data": {
+    "id": 501, "tag_id": "D-2001",
+    "sire": { "id": 12, "tag_id": "...", "sire": {...}, "dam": {...} },
+    "dam": { "id": 34, "tag_id": "...", "sire": null, "dam": null },
+    "kelengkapan_data": "sebagian"
+  }
+}
+```
+> Implementasi via raw SQL recursive CTE terparameterisasi (`PedigreeQuery`) — lihat catatan keamanan di dokumen `desain-basis-data-keamanan-smart-breeding.md` Bagian 2 & 6.
+
+---
+
+## 5. Modul 3 — Pencatatan Performa
+
+| Method | Path | Role | Deskripsi |
+|---|---|---|---|
+| GET | `/performa?domba_id=` | Admin, Peternak | Riwayat performa satu individu |
+| POST | `/performa` | Admin, Peternak | Tambah entri performa (append-only) |
+
+**POST /performa**
+```json
+// Request — client_uuid wajib untuk idempotency saat retry offline-sync
+{ "client_uuid": "f3a1...", "domba_id": 501, "tanggal_catat": "2026-09-20", "berat": 24.5, "bcs_score": 3.5, "catatan_kesehatan": "..." }
+// Response 201, atau 200 jika client_uuid sudah pernah diterima sebelumnya (bukan dianggap error, dianggap sukses idempoten)
+{ "success": true, "data": { "id": 9001, ... } }
+```
+> `bcs_score` murni informasional — tidak ikut dihitung sebagai trait di Skor Performa Mode 3 (Bagian 7).
+
+---
+
+## 6. Modul 4 — Riwayat Perkawinan
+
+| Method | Path | Role | Deskripsi |
+|---|---|---|---|
+| GET | `/perkawinan` | Admin, Peternak | Daftar record perkawinan |
+| POST | `/perkawinan` | Admin, Peternak | Deklarasi perkawinan baru |
+| POST | `/perkawinan/{id}/laporkan-kelahiran` | Admin, Peternak | Lapor kelahiran (multi-anak) |
+
+**POST /perkawinan**
+```json
+{ "sire_id": 12, "dam_id": 34, "tanggal_kawin": "2026-06-01", "blok_kandang": "Kandang A" }
+```
+
+**POST /perkawinan/{id}/laporkan-kelahiran**
+```json
+// Request — array anak, mendukung kembar/triplet; bobot_lahir per anak otomatis jadi entri pertama PerformaDomba
+{
+  "tanggal_kelahiran": "2026-11-05",
+  "kondisi_induk": "sehat",
+  "anak": [
+    { "jenis_kelamin": "jantan", "kondisi": "hidup", "bobot_lahir": 3.2 },
+    { "jenis_kelamin": "betina", "kondisi": "hidup", "bobot_lahir": 2.9 },
+    { "jenis_kelamin": "jantan", "kondisi": "mati", "bobot_lahir": null }
+  ]
+}
+// Response 201 — seluruh insert dibungkus DB::transaction(), all-or-nothing
+{
+  "success": true,
+  "data": { "anak_tercatat": [ { "id": 601, "status_verifikasi": "pending" }, { "id": 602, "status_verifikasi": "pending" } ] }
+}
+```
+> Anak dengan `kondisi: mati` tetap dicatat untuk keakuratan `jumlah_anak_per_kelahiran`, tapi tidak masuk populasi aktif (`status = non_aktif` otomatis).
+
+---
+
+## 7. Modul 7 — Kekerabatan & Rekomendasi
+
+| Method | Path | Role | Deskripsi |
+|---|---|---|---|
+| GET | `/kekerabatan/check` | Admin, Peternak | Mode 1 — cek pasangan spesifik |
+| GET | `/kekerabatan/recommend/{domba_id}` | Admin, Peternak | Mode 2 & 3 — rekomendasi ranking |
+
+**GET /kekerabatan/check?domba_a=12&domba_b=34**
+> Urutan `domba_a`/`domba_b` bebas (server menormalisasi berdasarkan jenis kelamin). Jika pasangan belum ada di cache (mis. salah satu bukan breeding stock aktif), server menghitung langsung untuk pasangan itu saja.
+```json
+{
+  "success": true,
+  "data": { "nilai_f": 0.0625, "label_risiko": "waspada", "tingkat_kepercayaan_data": "sedang" }
+}
+```
+
+**GET /kekerabatan/recommend/{domba_id}?mode=gabungan&profil=seimbang&cursor=&limit=20**
+- `mode`: `kekerabatan` (Mode 2, urut F saja) atau `gabungan` (Mode 3, indeks gabungan)
+- `profil` (hanya jika `mode=gabungan`): `konservatif` / `seimbang` / `fokus_mutu`
+```json
+{
+  "success": true,
+  "data": [
+    { "domba_id": 34, "tag_id": "D-1998", "nilai_f": 0.0, "skor_performa": 0.82, "status_data_performa": "cukup", "indeks_gabungan": 0.91, "label_risiko": "aman" }
+  ],
+  "meta": { "next_cursor": "...", "has_more": true }
+}
+```
+
+---
+
+## 8. Modul 6 — Dashboard
+
+| Method | Path | Role | Deskripsi |
+|---|---|---|---|
+| GET | `/dashboard/summary` | Admin, Peternak | Ringkasan populasi & status data |
+
+```json
+{
+  "success": true,
+  "data": {
+    "total_domba": 1850, "breeding_stock_aktif": 980, "pending_verifikasi": 12,
+    "kelengkapan_silsilah_persen": 64, "pasangan_berisiko_terdeteksi": 7
+  }
+}
+```
+
+---
+
+## 9. Modul 8 — Manajemen Pengguna
+
+| Method | Path | Role | Deskripsi |
+|---|---|---|---|
+| GET | `/users` | Admin | Daftar pengguna (cursor pagination, filter role/status) |
+| POST | `/users` | Admin | Tambah pengguna baru |
+| PUT | `/users/{id}` | Admin | Edit pengguna (termasuk `kandang_tugas`) |
+
+**GET /users** — query params: `cursor`, `limit`, `role`, `status`, `search`
+
+```json
+{
+  "success": true,
+  "data": [
+    { "id": 5, "nama": "Budi Santoso", "email": "...", "role": "peternak", "kandang_tugas": "Kandang A, Kandang B", "jumlah_entri": 142 }
+  ],
+  "meta": { "next_cursor": "...", "has_more": true }
+}
+```
+> `jumlah_entri` adalah nilai turunan (agregat dari data yang dicatat pengguna terkait), bukan kolom tersimpan.
+
+## 10. Audit Log (Bagian 16, dokumen keamanan)
+
+| Method | Path | Role | Deskripsi |
+|---|---|---|---|
+| GET | `/audit-log` | **Admin saja** | Daftar log aktivitas (cursor pagination, `id DESC`) |
+
+Query params: `cursor`, `limit`, `action`, `object_table`, `actor_user_id`, `tanggal_dari`, `tanggal_sampai`
+
+---
+
+## 11. Referensi Error Umum
+
+| `message` | Kode | Konteks |
+|---|---|---|
+| "Kredensial tidak valid" | 401 | Login gagal |
+| "tag_id sudah digunakan" | 409 | Duplikasi saat tambah/verifikasi domba |
+| "Anda tidak memiliki akses untuk aksi ini" | 403 | Role tidak sesuai |
+| "Field wajib diisi: {field}" | 422 | Validasi |
+| "Terlalu banyak percobaan, coba lagi nanti" | 429 | Rate limit login |
+
+---
+
+## Hal yang Masih Terbuka (Spesifik Kontrak API)
+
+- Batas maksimum ukuran file untuk `/domba/import` belum ditentukan (perlu disesuaikan dengan volume ±2000 baris + kapasitas hosting)
+- Kebijakan masa berlaku token Sanctum (expiry) belum diputuskan — default Sanctum tidak expire kecuali diatur eksplisit
+- Endpoint untuk mengelola preset bobot Mode 3 (jika nanti perlu dibuat dinamis oleh admin, bukan 3 preset tetap) belum masuk scope
