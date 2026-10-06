@@ -2,31 +2,49 @@
 
 namespace App\Models;
 
-// use Illuminate\Contracts\Auth\MustVerifyEmail;
+use App\Enums\RoleUser;
+use App\Enums\StatusUser;
 use Database\Factories\UserFactory;
-use Illuminate\Database\Eloquent\Attributes\Fillable;
-use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
-use Illuminate\Notifications\Notifiable;
+use Laravel\Sanctum\HasApiTokens;
 
-#[Fillable(['name', 'email', 'password'])]
-#[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
-    use HasFactory, Notifiable;
+    use HasApiTokens, HasFactory;
 
     /**
-     * Get the attributes that should be cast.
-     *
-     * @return array<string, string>
+     * `role` dan `status` SENGAJA tidak ada di sini (mencegah mass assignment,
+     * mis. peternak mengirim role: admin). Set eksplisit di Service.
      */
+    protected $fillable = [
+        'nama',
+        'email',
+        'password',
+        'kandang_tugas',
+    ];
+
+    protected $hidden = [
+        'password',
+    ];
+
     protected function casts(): array
     {
         return [
-            'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'role'     => RoleUser::class,
+            'status'   => StatusUser::class,
         ];
+    }
+
+    public function isAdmin(): bool
+    {
+        return $this->role === RoleUser::Admin;
+    }
+
+    public function isAktif(): bool
+    {
+        return $this->status === StatusUser::Aktif;
     }
 }
