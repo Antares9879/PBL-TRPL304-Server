@@ -64,6 +64,46 @@ return [
             ]) : [],
         ],
 
+        'mysql_migrate' => [
+            'driver' => 'mysql',
+            'url' => env('DB_MIGRATION_URL'),
+            'host' => env('DB_MIGRATION_HOST', env('DB_HOST', '127.0.0.1')),
+            'port' => env('DB_MIGRATION_PORT', env('DB_PORT', '3306')),
+            'database' => env('DB_MIGRATION_DATABASE', env('DB_DATABASE', 'laravel')),
+            'username' => env('DB_MIGRATION_USERNAME'),
+            'password' => env('DB_MIGRATION_PASSWORD'),
+            'unix_socket' => env('DB_MIGRATION_SOCKET', env('DB_SOCKET', '')),
+            'charset' => env('DB_CHARSET', 'utf8mb4'),
+            'collation' => env('DB_COLLATION', 'utf8mb4_unicode_ci'),
+            'prefix' => '',
+            'prefix_indexes' => true,
+            'strict' => true,
+            'engine' => null,
+            'options' => extension_loaded('pdo_mysql') ? array_filter([
+                Mysql::ATTR_SSL_CA => env('DB_MIGRATION_MYSQL_ATTR_SSL_CA'),
+            ]) : [],
+        ],
+
+        'mysql_test' => [
+            'driver' => 'mysql',
+            'url' => env('DB_TEST_URL'),
+            'host' => env('DB_TEST_HOST', '127.0.0.1'),
+            'port' => env('DB_TEST_PORT', '3306'),
+            'database' => env('DB_TEST_DATABASE', 'smartbreeding_test'),
+            'username' => env('DB_TEST_USERNAME'),
+            'password' => env('DB_TEST_PASSWORD'),
+            'unix_socket' => env('DB_TEST_SOCKET', ''),
+            'charset' => env('DB_TEST_CHARSET', 'utf8mb4'),
+            'collation' => env('DB_TEST_COLLATION', 'utf8mb4_unicode_ci'),
+            'prefix' => '',
+            'prefix_indexes' => true,
+            'strict' => true,
+            'engine' => null,
+            'options' => extension_loaded('pdo_mysql') ? array_filter([
+                Mysql::ATTR_SSL_CA => env('DB_TEST_MYSQL_ATTR_SSL_CA'),
+            ]) : [],
+        ],
+
         'mariadb' => [
             'driver' => 'mariadb',
             'url' => env('DB_URL'),
