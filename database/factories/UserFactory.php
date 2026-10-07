@@ -2,44 +2,50 @@
 
 namespace Database\Factories;
 
+use App\Enums\RoleUser;
+use App\Enums\StatusUser;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Str;
 
 /**
+ * Menggantikan UserFactory bawaan (kolom bawaan seperti name/email_verified_at/remember_token
+ * tidak ada di tabel users proyek ini). Default: peternak aktif.
+ *
  * @extends Factory<User>
  */
 class UserFactory extends Factory
 {
-    /**
-     * The current password being used by the factory.
-     */
+    /** Hash dihitung sekali per proses: bcrypt sengaja lambat, tidak perlu diulang di tiap factory. */
     protected static ?string $password;
 
-    /**
-     * Define the model's default state.
-     *
-     * @return array<string, mixed>
-     */
     public function definition(): array
     {
         return [
-            'name' => fake()->name(),
-            'email' => fake()->unique()->safeEmail(),
-            'email_verified_at' => now(),
-            'password' => static::$password ??= Hash::make('password'),
-            'remember_token' => Str::random(10),
+            'nama'          => fake()->name(),
+            'email'         => fake()->unique()->userName() . '@smartbreeding.test',
+            'password'      => static::$password ??= Hash::make('password'),
+            'role'          => RoleUser::Peternak,
+            'kandang_tugas' => 'Kandang ' . fake()->randomElement(['A', 'B', 'C', 'D', 'E', 'F']),
+            'status'        => StatusUser::Aktif,
         ];
     }
 
-    /**
-     * Indicate that the model's email address should be unverified.
-     */
-    public function unverified(): static
+    public function admin(): static
     {
-        return $this->state(fn (array $attributes) => [
-            'email_verified_at' => null,
+        return $this->state(fn () => [
+            'role'          => RoleUser::Admin,
+            'kandang_tugas' => null,
         ]);
+    }
+
+    public function peternak(): static
+    {
+        return $this->state(fn () => ['role' => RoleUser::Peternak]);
+    }
+
+    public function nonaktif(): static
+    {
+        return $this->state(fn () => ['status' => StatusUser::NonAktif]);
     }
 }
