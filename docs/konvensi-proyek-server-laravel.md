@@ -472,7 +472,11 @@ tests/
     └── AuditLog/
         └── AuditLogTest.php                  → aksi kritis tercatat; endpoint hanya admin
 ```
-> **Database uji:** SQLite in-memory (default `phpunit.xml`) tidak meniru perilaku `lockForUpdate()`, unique constraint, dan transaksi MySQL secara andal. Test yang menyangkut locking/transaksi/constraint sebaiknya memakai database MySQL khusus uji (mis. `smartbreeding_test`), bukan SQLite.
+> **Database uji:** `phpunit.xml` memakai koneksi `mysql_test`, bukan SQLite in-memory. Database target harus khusus uji—mis. `smartbreeding_test`—karena `RefreshDatabase` menjalankan `migrate:fresh` dan dapat menghapus seluruh tabel serta VIEW sebelum membuatnya ulang. Jangan pernah mengarahkan `DB_TEST_DATABASE` ke database development atau production.
+>
+> MySQL 8+ wajib dipakai untuk test yang menggunakan database, khususnya test constraint, transaksi, `lockForUpdate()`, VIEW, dan query recursive CTE. SQLite tidak dipakai sebagai workaround karena tidak meniru perilaku MySQL yang menjadi platform resmi proyek. Test murni yang tidak memakai Laravel/database tetap tidak memerlukan database.
+>
+> Variabel `DB_TEST_*` diisi hanya pada `.env` lokal atau secret CI. Akun test wajib berbeda dari akun runtime dan hanya diberi privilege schema pada database uji; akun ini membutuhkan hak DDL karena `RefreshDatabase`, tetapi tidak boleh memiliki akses ke database lain atau memakai `root`.
 
 ---
 
@@ -604,6 +608,11 @@ DB_USERNAME=smartbreeding_app
 DB_PASSWORD=
 DB_MIGRATION_USERNAME=
 DB_MIGRATION_PASSWORD=
+DB_TEST_HOST=127.0.0.1
+DB_TEST_PORT=3306
+DB_TEST_DATABASE=smartbreeding_test
+DB_TEST_USERNAME=
+DB_TEST_PASSWORD=
 QUEUE_CONNECTION=database
 CACHE_STORE=database
 SESSION_DRIVER=array
