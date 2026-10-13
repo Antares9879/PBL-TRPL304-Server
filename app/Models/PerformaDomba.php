@@ -29,8 +29,8 @@ class PerformaDomba extends Model
     {
         return [
             'tanggal_catat' => 'date:Y-m-d',
-            'berat'         => 'float',
-            'bcs_score'     => 'float',
+            'berat' => 'float',
+            'bcs_score' => 'float',
         ];
     }
 

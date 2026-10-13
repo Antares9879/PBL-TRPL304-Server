@@ -16,6 +16,7 @@ use Random\Randomizer;
 final class PerformaGenerator
 {
     private const FAKTOR_RAS = ['Garut' => 1.00, 'Cross' => 1.08, 'Dorper' => 1.15, 'Texel' => 1.15];
+
     private const CATATAN_KESEHATAN = [
         'Diare ringan, sudah ditangani',
         'Cacingan, sudah diobati',
@@ -25,10 +26,11 @@ final class PerformaGenerator
     ];
 
     private Randomizer $rng;
+
     private DateTimeImmutable $acuan;
 
     /**
-     * @param list<int> $userIds id user pencatat (wajib tidak kosong: dicatat_oleh NOT NULL)
+     * @param  list<int>  $userIds  id user pencatat (wajib tidak kosong: dicatat_oleh NOT NULL)
      */
     public function __construct(
         private readonly array $userIds,
@@ -37,11 +39,10 @@ final class PerformaGenerator
         private readonly float $persenKosong = 0.20,
         private readonly float $persenMinim = 0.30,
         private readonly float $persenClientUuid = 0.40,
-    ) {
-    }
+    ) {}
 
     /**
-     * @param list<array<string,mixed>> $domba kolom: id, jenis_kelamin, tanggal_lahir, ras, status, sumber_entri, status_verifikasi, riwayat_perkawinan_id
+     * @param  list<array<string,mixed>>  $domba  kolom: id, jenis_kelamin, tanggal_lahir, ras, status, sumber_entri, status_verifikasi, riwayat_perkawinan_id
      * @return list<array<string,mixed>> baris performa_domba (tanpa created_at → DEFAULT CURRENT_TIMESTAMP)
      */
     public function generate(array $domba): array
@@ -118,13 +119,13 @@ final class PerformaGenerator
                 : $bobotDewasa - ($bobotDewasa - $bobotLahir) * exp(-$umur / 200) * (1 + ($this->u() - 0.5) * 0.06);
 
             $baris[] = [
-                'client_uuid'       => ($umur !== 0 && $this->u() < $this->persenClientUuid) ? $this->uuid() : null, // NULL = entri buatan server
-                'domba_id'          => $d['id'],
-                'tanggal_catat'     => $lahir->modify("+{$umur} days")->format('Y-m-d'),
-                'berat'             => round(max($berat, 1.2), 2),
-                'bcs_score'         => $this->u() < 0.6 ? $this->bcs() : null,
+                'client_uuid' => ($umur !== 0 && $this->u() < $this->persenClientUuid) ? $this->uuid() : null, // NULL = entri buatan server
+                'domba_id' => $d['id'],
+                'tanggal_catat' => $lahir->modify("+{$umur} days")->format('Y-m-d'),
+                'berat' => round(max($berat, 1.2), 2),
+                'bcs_score' => $this->u() < 0.6 ? $this->bcs() : null,
                 'catatan_kesehatan' => $this->u() < 0.06 ? self::CATATAN_KESEHATAN[$this->int(0, count(self::CATATAN_KESEHATAN) - 1)] : null,
-                'dicatat_oleh'      => $this->userIds[$this->int(0, count($this->userIds) - 1)],
+                'dicatat_oleh' => $this->userIds[$this->int(0, count($this->userIds) - 1)],
             ];
         }
 
@@ -141,8 +142,8 @@ final class PerformaGenerator
     private function uuid(): string
     {
         $b = $this->rng->getBytes(16);
-        $b[6] = chr((ord($b[6]) & 0x0f) | 0x40);
-        $b[8] = chr((ord($b[8]) & 0x3f) | 0x80);
+        $b[6] = chr((ord($b[6]) & 0x0F) | 0x40);
+        $b[8] = chr((ord($b[8]) & 0x3F) | 0x80);
 
         return vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex($b), 4));
     }

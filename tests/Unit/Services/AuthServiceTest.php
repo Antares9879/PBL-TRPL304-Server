@@ -17,7 +17,7 @@ class AuthServiceTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->authService = new AuthService();
+        $this->authService = new AuthService;
     }
 
     public function test_attempt_login_dengan_kredensial_valid_mengembalikan_user(): void
@@ -108,7 +108,7 @@ class AuthServiceTest extends TestCase
         // Arrange
         $user = User::factory()->create();
         $token = $user->createToken('test-token');
-        
+
         // Verify token exists
         $this->assertDatabaseHas('personal_access_tokens', [
             'tokenable_id' => $user->id,
@@ -133,7 +133,7 @@ class AuthServiceTest extends TestCase
         // Arrange
         $user = User::factory()->create();
         $token = $user->createToken('test-token');
-        
+
         // Set the current access token
         $user->withAccessToken($token->accessToken);
 

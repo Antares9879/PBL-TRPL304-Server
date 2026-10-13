@@ -5,8 +5,8 @@ namespace Database\Factories;
 use App\Models\Domba;
 use App\Models\RiwayatPerkawinan;
 use App\Models\User;
-use Illuminate\Database\Eloquent\Factories\Factory;
 use DateTimeInterface;
+use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Carbon;
 
 /**
@@ -23,13 +23,13 @@ class RiwayatPerkawinanFactory extends Factory
     public function definition(): array
     {
         return [
-            'sire_id'           => Domba::factory()->jantan(),
-            'dam_id'            => Domba::factory()->betina(),
-            'blok_kandang'      => fake()->optional(0.7)->randomElement(['Blok 1', 'Blok 2', 'Blok 3', 'Blok 4']),
-            'tanggal_kawin'     => fake()->dateTimeBetween('-14 months', '-6 months')->format('Y-m-d'),
+            'sire_id' => Domba::factory()->jantan(),
+            'dam_id' => Domba::factory()->betina(),
+            'blok_kandang' => fake()->optional(0.7)->randomElement(['Blok 1', 'Blok 2', 'Blok 3', 'Blok 4']),
+            'tanggal_kawin' => fake()->dateTimeBetween('-14 months', '-6 months')->format('Y-m-d'),
             'tanggal_kelahiran' => null,
-            'kondisi_induk'     => null,
-            'dilaporkan_oleh'   => null,
+            'kondisi_induk' => null,
+            'dilaporkan_oleh' => null,
         ];
     }
 
@@ -50,8 +50,8 @@ class RiwayatPerkawinanFactory extends Factory
 
             $hasil = [
                 'tanggal_kelahiran' => $lahir->format('Y-m-d'),
-                'kondisi_induk'     => fake()->randomElement(['baik', 'cukup', 'lemah']),
-                'dilaporkan_oleh'   => User::factory(),
+                'kondisi_induk' => fake()->randomElement(['baik', 'cukup', 'lemah']),
+                'dilaporkan_oleh' => User::factory(),
             ];
 
             if ($tanggalKelahiran !== null) {

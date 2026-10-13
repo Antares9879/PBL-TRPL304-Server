@@ -31,12 +31,12 @@ class Domba extends Model
     protected function casts(): array
     {
         return [
-            'jenis_kelamin'       => JenisKelamin::class,
-            'status'              => StatusDomba::class,
-            'status_verifikasi'   => StatusVerifikasi::class,
-            'sumber_entri'        => SumberEntri::class,
+            'jenis_kelamin' => JenisKelamin::class,
+            'status' => StatusDomba::class,
+            'status_verifikasi' => StatusVerifikasi::class,
+            'sumber_entri' => SumberEntri::class,
             'is_foundation_stock' => 'boolean',
-            'tanggal_lahir'       => 'date:Y-m-d',
+            'tanggal_lahir' => 'date:Y-m-d',
         ];
     }
 

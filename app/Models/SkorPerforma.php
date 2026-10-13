@@ -29,9 +29,9 @@ class SkorPerforma extends Model
     protected function casts(): array
     {
         return [
-            'skor_performa'     => 'float',
-            'status_data'       => StatusDataPerforma::class,
-            'catatan_agregasi'  => CatatanAgregasi::class,
+            'skor_performa' => 'float',
+            'status_data' => StatusDataPerforma::class,
+            'catatan_agregasi' => CatatanAgregasi::class,
             'terakhir_dihitung' => 'datetime',
         ];
     }

@@ -25,7 +25,7 @@ class DatabaseSeeder extends Seeder
     private function hitungUlang(): void
     {
         $perintah = [
-            'kekerabatan:recompute'   => ['--full' => true],
+            'kekerabatan:recompute' => ['--full' => true],
             'skor-performa:recompute' => [],
         ];
 

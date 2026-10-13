@@ -1,6 +1,13 @@
 <?php
 
+use App\Http\Controllers\Api\V1\AuditLogController;
 use App\Http\Controllers\Api\V1\AuthApiController;
+use App\Http\Controllers\Api\V1\DashboardController;
+use App\Http\Controllers\Api\V1\DombaController;
+use App\Http\Controllers\Api\V1\KekerabatanController;
+use App\Http\Controllers\Api\V1\PerformaController;
+use App\Http\Controllers\Api\V1\PerkawinanController;
+use App\Http\Controllers\Api\V1\UserController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function () {
@@ -12,5 +19,57 @@ Route::prefix('v1')->group(function () {
     Route::middleware('auth:sanctum')->group(function () {
         Route::get('auth/me', [AuthApiController::class, 'me']);
         Route::post('auth/logout', [AuthApiController::class, 'logout']);
+
+        // Modul 1: Manajemen Data Domba
+        Route::middleware('role:admin,peternak')->group(function () {
+            Route::get('domba', [DombaController::class, 'index']);
+            Route::get('domba/{id}', [DombaController::class, 'show']);
+            Route::post('domba', [DombaController::class, 'store']);
+            Route::get('domba/{id}/pedigree', [DombaController::class, 'pedigree']);
+        });
+
+        // Modul 3: Pencatatan Performa
+        Route::middleware('role:admin,peternak')->group(function () {
+            Route::get('performa', [PerformaController::class, 'index']);
+            Route::post('performa', [PerformaController::class, 'store']);
+        });
+
+        // Modul 4: Riwayat Perkawinan
+        Route::middleware('role:admin,peternak')->group(function () {
+            Route::get('perkawinan', [PerkawinanController::class, 'index']);
+            Route::post('perkawinan', [PerkawinanController::class, 'store']);
+            Route::post('perkawinan/{id}/laporkan-kelahiran', [PerkawinanController::class, 'laporkanKelahiran']);
+        });
+
+        // Modul 7: Kekerabatan & Rekomendasi
+        Route::middleware('role:admin,peternak')->group(function () {
+            Route::get('kekerabatan/check', [KekerabatanController::class, 'check']);
+            Route::get('kekerabatan/recommend/{domba_id}', [KekerabatanController::class, 'recommend']);
+        });
+
+        Route::middleware('role:admin')->group(function () {
+            Route::put('domba/{id}', [DombaController::class, 'update']);
+            Route::post('domba/{id}/verify', [DombaController::class, 'verify']);
+            Route::post('domba/bulk-verify', [DombaController::class, 'bulkVerify']);
+            Route::post('domba/{id}/deactivate', [DombaController::class, 'deactivate']);
+
+            // Import CSV routes (dapat dimplementasikan di tahapan akhir atau nanti)
+            Route::post('domba/import', [DombaController::class, 'import']);
+            Route::get('domba/import/{job_id}/status', [DombaController::class, 'importStatus']);
+            Route::get('domba/import/{job_id}/errors', [DombaController::class, 'importErrors']);
+
+            // Modul 8: Manajemen Pengguna
+            Route::get('users', [UserController::class, 'index']);
+            Route::post('users', [UserController::class, 'store']);
+            Route::put('users/{id}', [UserController::class, 'update']);
+
+            // Modul 16: Audit Log
+            Route::get('audit-log', [AuditLogController::class, 'index']);
+        });
+
+        // Modul 6: Dashboard
+        Route::middleware('role:admin,peternak')->group(function () {
+            Route::get('dashboard/summary', [DashboardController::class, 'summary']);
+        });
     });
 });

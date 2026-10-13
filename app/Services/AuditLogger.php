@@ -9,14 +9,6 @@ class AuditLogger
 {
     /**
      * Log an action to the audit log.
-     *
-     * @param string $action
-     * @param string $objectTable
-     * @param int|null $objectId
-     * @param string $result
-     * @param array $detail
-     * @param int|null $actorUserId
-     * @return void
      */
     public static function log(
         string $action,
@@ -40,15 +32,12 @@ class AuditLogger
             'object_table' => $objectTable,
             'object_id' => $objectId,
             'result' => $result,
-            'detail' => !empty($sanitizedDetail) ? json_encode($sanitizedDetail) : null,
+            'detail' => ! empty($sanitizedDetail) ? json_encode($sanitizedDetail) : null,
         ]);
     }
 
     /**
      * Sanitize detail to remove sensitive information.
-     *
-     * @param array $detail
-     * @return array
      */
     private static function sanitizeDetail(array $detail): array
     {

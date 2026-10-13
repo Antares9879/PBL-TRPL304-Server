@@ -26,10 +26,10 @@ class ImportJob extends Model
     protected function casts(): array
     {
         return [
-            'status'       => StatusImportJob::class,
-            'total_baris'  => 'integer',
-            'berhasil'     => 'integer',
-            'gagal'        => 'integer',
+            'status' => StatusImportJob::class,
+            'total_baris' => 'integer',
+            'berhasil' => 'integer',
+            'gagal' => 'integer',
             'detail_gagal' => 'array',
         ];
     }

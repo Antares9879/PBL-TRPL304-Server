@@ -17,8 +17,8 @@ enum ProfilBobot: string
     {
         return match ($this) {
             self::Konservatif => 0.7,
-            self::Seimbang    => 0.5,
-            self::FokusMutu   => 0.3,
+            self::Seimbang => 0.5,
+            self::FokusMutu => 0.3,
         };
     }
 

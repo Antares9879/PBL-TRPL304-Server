@@ -32,8 +32,8 @@ return new class extends Migration
             $table->timestamp('created_at')->useCurrent();
             $table->timestamp('updated_at')->useCurrent()->useCurrentOnUpdate();
 
-            $table->index('sire_id', 'idx_sire');
-            $table->index('dam_id', 'idx_dam');
+            $table->index('sire_id');
+            $table->index('dam_id');
             $table->index('riwayat_perkawinan_id', 'idx_riwayat_perkawinan');
 
             $table->foreign('sire_id')->references('id')->on('domba');

@@ -12,13 +12,12 @@ class EnsureRole
     /**
      * Handle an incoming request.
      *
-     * @param  \Closure(\Illuminate\Http\Request): (\Symfony\Component\HttpFoundation\Response)  $next
-     * @param  string  ...$roles
+     * @param  Closure(Request): (Response)  $next
      */
     public function handle(Request $request, Closure $next, string ...$roles): Response
     {
         // Check if user is authenticated
-        if (!$request->user()) {
+        if (! $request->user()) {
             return ApiResponse::error('Tidak terautentikasi', [], 401);
         }
 
@@ -26,7 +25,7 @@ class EnsureRole
         $userRole = $request->user()->role;
 
         // Check if user's role is in the allowed roles
-        if (!in_array($userRole->value ?? $userRole, $roles)) {
+        if (! in_array($userRole->value ?? $userRole, $roles)) {
             return ApiResponse::error('Anda tidak memiliki akses untuk aksi ini', [], 403);
         }
 

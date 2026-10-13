@@ -28,7 +28,7 @@ class AuditLog extends Model
     {
         return [
             'timestamp' => 'datetime',
-            'detail'    => 'array',
+            'detail' => 'array',
         ];
     }
 

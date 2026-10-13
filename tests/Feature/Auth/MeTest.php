@@ -77,7 +77,7 @@ class MeTest extends TestCase
         // Arrange
         $user1 = User::factory()->create(['nama' => 'User 1']);
         $user2 = User::factory()->create(['nama' => 'User 2']);
-        
+
         Sanctum::actingAs($user1);
 
         // Act
