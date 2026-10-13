@@ -69,14 +69,14 @@ class PerkawinanController extends Controller
             $perkawinan->kondisi_induk = $validated['kondisi_induk'];
             $perkawinan->save();
 
-            $sumberEntri = $user->isAdmin() ? SumberEntri::WEB_ADMIN : SumberEntri::APP_PETERNAK;
+            $sumberEntri = $user->isAdmin() ? SumberEntri::Admin : SumberEntri::Peternak;
 
             // Random tag prefix untuk anak domba baru yang auto-generated tag-nya
             // (Karena ID belum tahu sebelum save, bisa juga pakai UUID sementara atau tag unik lainnya)
             // Sesuai contoh: tag_id bisa null dulu di form request, jadi digenerate
             foreach ($validated['anak'] as $anakData) {
                 // Tentukan status
-                $status = ($anakData['kondisi'] === 'mati') ? StatusDomba::NON_AKTIF : StatusDomba::BREEDING_STOCK;
+                $status = ($anakData['kondisi'] === 'mati') ? StatusDomba::NonAktif : StatusDomba::BreedingStock;
 
                 $domba = new Domba;
                 $domba->tag_id = 'NEW-'.Str::random(8); // TBD: Real generation logic
@@ -86,7 +86,7 @@ class PerkawinanController extends Controller
                 $domba->dam_id = $perkawinan->dam_id;
                 $domba->riwayat_perkawinan_id = $perkawinan->id;
                 $domba->status = $status;
-                $domba->status_verifikasi = StatusVerifikasi::PENDING;
+                $domba->status_verifikasi = StatusVerifikasi::Pending;
                 $domba->sumber_entri = $sumberEntri;
                 $domba->save();
 

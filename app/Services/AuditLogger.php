@@ -3,12 +3,38 @@
 namespace App\Services;
 
 use App\Models\AuditLog;
+use App\Models\User;
 use Illuminate\Support\Facades\Auth;
 
 class AuditLogger
 {
     /**
+     * Log a model change to the audit log.
+     *
+     * @param  array<string, mixed>|null  $oldData
+     * @param  array<string, mixed>|null  $newData
+     */
+    public function logModelChange(
+        ?User $user,
+        string $action,
+        string $objectTable,
+        ?int $objectId = null,
+        ?array $oldData = null,
+        ?array $newData = null
+    ): void {
+        $detail = $newData ?? [];
+
+        if ($oldData !== null) {
+            $detail['old'] = $oldData;
+        }
+
+        self::log($action, $objectTable, $objectId, 'success', $detail, $user?->id);
+    }
+
+    /**
      * Log an action to the audit log.
+     *
+     * @param  array<string, mixed>  $detail
      */
     public static function log(
         string $action,
@@ -32,7 +58,7 @@ class AuditLogger
             'object_table' => $objectTable,
             'object_id' => $objectId,
             'result' => $result,
-            'detail' => ! empty($sanitizedDetail) ? json_encode($sanitizedDetail) : null,
+            'detail' => ! empty($sanitizedDetail) ? $sanitizedDetail : null,
         ]);
     }
 

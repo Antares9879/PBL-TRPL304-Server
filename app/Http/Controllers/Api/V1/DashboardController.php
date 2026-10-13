@@ -15,10 +15,10 @@ class DashboardController extends Controller
     public function summary(Request $request): JsonResponse
     {
         $totalDomba = Domba::count();
-        $breedingStockAktif = Domba::where('status', StatusDomba::BREEDING_STOCK)
-            ->where('status_verifikasi', StatusVerifikasi::TERVERIFIKASI)
+        $breedingStockAktif = Domba::where('status', StatusDomba::BreedingStock)
+            ->where('status_verifikasi', StatusVerifikasi::Terverifikasi)
             ->count();
-        $pendingVerifikasi = Domba::where('status_verifikasi', StatusVerifikasi::PENDING)->count();
+        $pendingVerifikasi = Domba::where('status_verifikasi', StatusVerifikasi::Pending)->count();
 
         // Asumsi sederhana untuk data dashboard (placeholder untuk metrik lanjutan)
         $kelengkapanSilsilahPersen = 64;

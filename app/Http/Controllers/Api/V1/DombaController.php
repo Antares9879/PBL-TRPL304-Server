@@ -10,6 +10,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\BulkVerifyDombaRequest;
 use App\Http\Requests\Api\V1\DeactivateDombaRequest;
 use App\Http\Requests\Api\V1\ImportDombaRequest;
+use App\Http\Requests\Api\V1\PedigreeDombaRequest;
 use App\Http\Requests\Api\V1\StoreDombaRequest;
 use App\Http\Requests\Api\V1\UpdateDombaRequest;
 use App\Http\Requests\Api\V1\VerifyDombaRequest;
@@ -82,13 +83,13 @@ class DombaController extends Controller
 
         $domba = new Domba($validated);
         // Set default implicit values
-        $domba->status = StatusDomba::BREEDING_STOCK; // Asumsi dari draft
-        $domba->status_verifikasi = StatusVerifikasi::PENDING;
-        $domba->sumber_entri = $request->user()->isAdmin() ? SumberEntri::WEB_ADMIN : SumberEntri::APP_PETERNAK;
+        $domba->status = StatusDomba::BreedingStock; // Asumsi dari draft
+        $domba->status_verifikasi = StatusVerifikasi::Pending;
+        $domba->sumber_entri = $request->user()->isAdmin() ? SumberEntri::Admin : SumberEntri::Peternak;
 
         $domba->save();
 
-        $auditLogger->log(
+        $auditLogger->logModelChange(
             $request->user(),
             'create',
             'domba',
@@ -125,7 +126,7 @@ class DombaController extends Controller
 
         $domba->save();
 
-        $auditLogger->log(
+        $auditLogger->logModelChange(
             $request->user(),
             'update',
             'domba',
@@ -164,11 +165,11 @@ class DombaController extends Controller
         $domba->sire_id = $validated['sire_id'] ?? null;
         $domba->dam_id = $validated['dam_id'] ?? null;
         $domba->is_foundation_stock = $validated['is_foundation_stock'] ?? false;
-        $domba->status_verifikasi = StatusVerifikasi::TERVERIFIKASI;
+        $domba->status_verifikasi = StatusVerifikasi::Terverifikasi;
 
         $domba->save();
 
-        $auditLogger->log(
+        $auditLogger->logModelChange(
             $request->user(),
             'verify',
             'domba',
@@ -188,35 +189,36 @@ class DombaController extends Controller
         $berhasil = [];
         $gagal = [];
 
-        foreach ($ids as $id) {
-            try {
-                DB::transaction(function () use ($id, $request, $auditLogger, &$berhasil) {
-                    $domba = Domba::findOrFail($id);
-                    $oldData = $domba->toArray();
+        DB::transaction(function () use ($ids, $request, $auditLogger, &$berhasil, &$gagal): void {
+            foreach ($ids as $id) {
+                try {
+                    DB::transaction(function () use ($id, $request, $auditLogger, &$berhasil): void {
+                        $domba = Domba::query()->lockForUpdate()->findOrFail($id);
+                        $oldData = $domba->toArray();
 
-                    $domba->status_verifikasi = StatusVerifikasi::TERVERIFIKASI;
-                    // asumsi foundation stock jika diverifikasi tanpa diisi sire_id
-                    $domba->is_foundation_stock = empty($domba->sire_id) && empty($domba->dam_id);
-                    $domba->save();
+                        $domba->status_verifikasi = StatusVerifikasi::Terverifikasi;
+                        $domba->is_foundation_stock = empty($domba->sire_id) && empty($domba->dam_id);
+                        $domba->save();
 
-                    $auditLogger->log(
-                        $request->user(),
-                        'verify',
-                        'domba',
-                        $domba->id,
-                        $oldData,
-                        $domba->toArray()
-                    );
+                        $auditLogger->logModelChange(
+                            $request->user(),
+                            'verify',
+                            'domba',
+                            $domba->id,
+                            $oldData,
+                            $domba->toArray()
+                        );
 
-                    $berhasil[] = $id;
-                });
-            } catch (\Exception $e) {
-                $gagal[] = [
-                    'id' => $id,
-                    'alasan' => $e->getMessage(),
-                ];
+                        $berhasil[] = $id;
+                    });
+                } catch (\Throwable $exception) {
+                    $gagal[] = [
+                        'id' => $id,
+                        'alasan' => $exception->getMessage(),
+                    ];
+                }
             }
-        }
+        });
 
         return ApiResponse::success([
             'berhasil' => $berhasil,
@@ -238,16 +240,16 @@ class DombaController extends Controller
         $validated = $request->validated();
 
         $oldData = $domba->toArray();
-        $domba->status = StatusDomba::NON_AKTIF;
+        $domba->status = StatusDomba::NonAktif;
         $domba->save();
 
-        $auditLogger->log(
+        $auditLogger->logModelChange(
             $request->user(),
             'deactivate',
             'domba',
             $domba->id,
             $oldData,
-            ['status' => StatusDomba::NON_AKTIF->value, 'alasan' => $validated['alasan'] ?? null]
+            ['status' => StatusDomba::NonAktif->value, 'alasan' => $validated['alasan'] ?? null]
         );
 
         return ApiResponse::success(new DombaResource($domba));
@@ -256,7 +258,7 @@ class DombaController extends Controller
     /**
      * @param  int  $id
      */
-    public function pedigree(Request $request, $id, PedigreeQuery $pedigreeQuery): JsonResponse
+    public function pedigree(PedigreeDombaRequest $request, $id, PedigreeQuery $pedigreeQuery): JsonResponse
     {
         $domba = Domba::find($id);
 
@@ -264,8 +266,9 @@ class DombaController extends Controller
             return ApiResponse::error('Resource tidak ditemukan', [], 404);
         }
 
-        $arah = $request->query('arah', 'leluhur');
-        $kedalaman = $request->integer('kedalaman', 4);
+        $validated = $request->validated();
+        $arah = $validated['arah'] ?? 'leluhur';
+        $kedalaman = (int) ($validated['kedalaman'] ?? 4);
 
         $tree = $pedigreeQuery->getPedigree($id, $arah, $kedalaman);
 
