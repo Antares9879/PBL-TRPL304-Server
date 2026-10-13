@@ -15,7 +15,7 @@ class BulkVerifyDombaRequest extends FormRequest
     {
         return [
             'ids' => ['required', 'array', 'min:1'],
-            'ids.*' => ['integer', 'exists:domba,id'],
+            'ids.*' => ['integer'],
         ];
     }
 }
