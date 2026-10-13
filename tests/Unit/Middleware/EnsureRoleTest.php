@@ -6,7 +6,6 @@ use App\Http\Middleware\EnsureRole;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
-use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
 class EnsureRoleTest extends TestCase
@@ -18,7 +17,7 @@ class EnsureRoleTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->middleware = new EnsureRole();
+        $this->middleware = new EnsureRole;
     }
 
     public function test_middleware_meloloskan_request_dengan_role_sesuai(): void
@@ -115,7 +114,7 @@ class EnsureRoleTest extends TestCase
         // Assert
         $this->assertEquals(403, $response->getStatusCode());
         $data = json_decode($response->getContent(), true);
-        
+
         $this->assertArrayHasKey('success', $data);
         $this->assertArrayHasKey('message', $data);
         $this->assertFalse($data['success']);

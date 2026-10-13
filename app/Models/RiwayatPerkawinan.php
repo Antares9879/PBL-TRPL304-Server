@@ -23,7 +23,7 @@ class RiwayatPerkawinan extends Model
     protected function casts(): array
     {
         return [
-            'tanggal_kawin'     => 'date:Y-m-d',
+            'tanggal_kawin' => 'date:Y-m-d',
             'tanggal_kelahiran' => 'date:Y-m-d',
         ];
     }

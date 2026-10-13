@@ -23,31 +23,41 @@ use Random\Randomizer;
 final class PedigreeGenerator
 {
     private const SPASI_GENERASI_HARI = 630;
+
     private const MASA_BUNTING_HARI = 150;
+
     private const UMUR_MIN_KAWIN_HARI = 300;
 
     private Randomizer $rng;
+
     private DateTimeImmutable $acuan;
 
     /** @var array<int, array<string, mixed>> baris domba (kolom tabel) per id */
     private array $domba = [];
+
     /** @var array<int, array{gen:int, hari:int}> metadata internal (hari = umur dalam hari terhadap acuan) */
     private array $meta = [];
+
     /** @var array<int, array<string, mixed>> */
     private array $riwayat = [];
+
     /** @var array<int, list<int>> */
     private array $idDombaPerGenerasi = [];
+
     /** @var array<int, list<int>> */
     private array $idRiwayatPerGenerasi = [];
+
     /** @var array<int, int> id pejantan => jumlah kelahiran yang dia hasilkan */
     private array $jumlahSiring = [];
+
     private int $idDombaBerikut = 1;
+
     private int $idRiwayatBerikut = 1;
 
     /**
-     * @param list<int> $ukuranGenerasi jumlah individu per generasi (indeks 0 = foundation awal)
-     * @param int $indukPerPejantan     rasio timpang: ±1 pejantan aktif per N induk
-     * @param list<int> $pelaporIds     id user untuk riwayat_perkawinan.dilaporkan_oleh (kosong → NULL)
+     * @param  list<int>  $ukuranGenerasi  jumlah individu per generasi (indeks 0 = foundation awal)
+     * @param  int  $indukPerPejantan  rasio timpang: ±1 pejantan aktif per N induk
+     * @param  list<int>  $pelaporIds  id user untuk riwayat_perkawinan.dilaporkan_oleh (kosong → NULL)
      */
     public function __construct(
         private readonly int $seed = 20260930,
@@ -62,12 +72,11 @@ final class PedigreeGenerator
         private readonly float $persenPending = 0.25,
         private readonly string $tanggalAcuan = '2026-09-30',
         private readonly array $pelaporIds = [],
-    ) {
-    }
+    ) {}
 
     /**
      * @return array{generasi: list<array{riwayat: list<array<string,mixed>>, domba: list<array<string,mixed>>}>, ringkasan: array<string,int>}
-     *   Urutan generasi = urutan insert yang aman terhadap FK (induk selalu di generasi lebih awal).
+     *                                                                                                                                          Urutan generasi = urutan insert yang aman terhadap FK (induk selalu di generasi lebih awal).
      */
     public function generate(): array
     {
@@ -84,7 +93,7 @@ final class PedigreeGenerator
         foreach ($this->idDombaPerGenerasi as $g => $idDomba) {
             $generasi[] = [
                 'riwayat' => array_map(fn (int $id) => $this->riwayat[$id], $this->idRiwayatPerGenerasi[$g] ?? []),
-                'domba'   => array_map(fn (int $id) => $this->domba[$id], $idDomba),
+                'domba' => array_map(fn (int $id) => $this->domba[$id], $idDomba),
             ];
         }
 
@@ -210,9 +219,9 @@ final class PedigreeGenerator
     }
 
     /**
-     * @param list<int> $induk
-     * @param list<int> $pejantan
-     * @param array<int,int> $pakaiInduk
+     * @param  list<int>  $induk
+     * @param  list<int>  $pejantan
+     * @param  array<int,int>  $pakaiInduk
      * @return array{0:int,1:int} [sireId, damId]
      */
     private function pilihPasangan(array $induk, array $pejantan, int $hariLahir, array $pakaiInduk): array
@@ -323,19 +332,19 @@ final class PedigreeGenerator
         $id = $this->idDombaBerikut++;
 
         $this->domba[$id] = [
-            'id'                    => $id,
-            'tag_id'                => sprintf('DMB-%05d', $id),
-            'nama'                  => null,
-            'jenis_kelamin'         => $sex,
-            'tanggal_lahir'         => $this->tanggal($hari),
-            'ras'                   => $ras,
-            'kandang'               => 'Kandang ' . chr(65 + $this->int(0, 5)),
-            'status'                => 'aktif',
-            'sumber_entri'          => $sumber,
-            'status_verifikasi'     => 'terverifikasi',
-            'is_foundation_stock'   => $foundation ? 1 : 0,
-            'sire_id'               => $sire,
-            'dam_id'                => $dam,
+            'id' => $id,
+            'tag_id' => sprintf('DMB-%05d', $id),
+            'nama' => null,
+            'jenis_kelamin' => $sex,
+            'tanggal_lahir' => $this->tanggal($hari),
+            'ras' => $ras,
+            'kandang' => 'Kandang '.chr(65 + $this->int(0, 5)),
+            'status' => 'aktif',
+            'sumber_entri' => $sumber,
+            'status_verifikasi' => 'terverifikasi',
+            'is_foundation_stock' => $foundation ? 1 : 0,
+            'sire_id' => $sire,
+            'dam_id' => $dam,
             'riwayat_perkawinan_id' => $riwayatId,
         ];
         $this->meta[$id] = ['gen' => $gen, 'hari' => $hari];
@@ -349,14 +358,14 @@ final class PedigreeGenerator
         $r = $this->int(1, 100);
 
         $this->riwayat[$id] = [
-            'id'                => $id,
-            'sire_id'           => $sireId,
-            'dam_id'            => $damId,
-            'blok_kandang'      => $this->chance(0.7) ? 'Blok ' . $this->int(1, 4) : null,
-            'tanggal_kawin'     => $this->tanggal($hariLahir + self::MASA_BUNTING_HARI),
+            'id' => $id,
+            'sire_id' => $sireId,
+            'dam_id' => $damId,
+            'blok_kandang' => $this->chance(0.7) ? 'Blok '.$this->int(1, 4) : null,
+            'tanggal_kawin' => $this->tanggal($hariLahir + self::MASA_BUNTING_HARI),
             'tanggal_kelahiran' => $this->tanggal($hariLahir),
-            'kondisi_induk'     => $r <= 70 ? 'baik' : ($r <= 95 ? 'cukup' : 'lemah'),
-            'dilaporkan_oleh'   => $this->pelaporIds === [] ? null : $this->pelaporIds[$this->int(0, count($this->pelaporIds) - 1)],
+            'kondisi_induk' => $r <= 70 ? 'baik' : ($r <= 95 ? 'cukup' : 'lemah'),
+            'dilaporkan_oleh' => $this->pelaporIds === [] ? null : $this->pelaporIds[$this->int(0, count($this->pelaporIds) - 1)],
         ];
 
         return $id;
@@ -378,8 +387,8 @@ final class PedigreeGenerator
     {
         return match (true) {
             $this->chance($this->persenKembar3) => 3,
-            $this->chance($this->persenKembar)  => 2,
-            default                              => 1,
+            $this->chance($this->persenKembar) => 2,
+            default => 1,
         };
     }
 
@@ -391,7 +400,7 @@ final class PedigreeGenerator
             $r <= 40 => 'Garut',
             $r <= 65 => 'Cross',
             $r <= 90 => 'Dorper',
-            default  => 'Texel',
+            default => 'Texel',
         };
     }
 
@@ -429,7 +438,7 @@ final class PedigreeGenerator
             $r['pending'] += $d['status_verifikasi'] === 'pending' ? 1 : 0;
             $r['foundation'] += $d['is_foundation_stock'];
             if ($d['status'] === 'breeding_stock') {
-                $r['breeding_' . $d['jenis_kelamin']]++;
+                $r['breeding_'.$d['jenis_kelamin']]++;
             }
             if (! $d['is_foundation_stock'] && ($d['sire_id'] === null || $d['dam_id'] === null)) {
                 $r['silsilah_hilang_tanpa_flag']++;

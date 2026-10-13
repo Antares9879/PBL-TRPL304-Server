@@ -33,8 +33,8 @@ class User extends Authenticatable
     {
         return [
             'password' => 'hashed',
-            'role'     => RoleUser::class,
-            'status'   => StatusUser::class,
+            'role' => RoleUser::class,
+            'status' => StatusUser::class,
         ];
     }
 

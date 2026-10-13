@@ -26,18 +26,18 @@ class DombaFactory extends Factory
     public function definition(): array
     {
         return [
-            'tag_id'                => self::tagBaru(),
-            'nama'                  => fake()->optional(0.3)->firstName(),
-            'jenis_kelamin'         => fake()->randomElement(JenisKelamin::cases()),
-            'tanggal_lahir'         => fake()->dateTimeBetween('-6 years', '-3 years')->format('Y-m-d'),
-            'ras'                   => fake()->randomElement(['Garut', 'Dorper', 'Texel', 'Cross']),
-            'kandang'               => 'Kandang ' . fake()->randomElement(['A', 'B', 'C', 'D', 'E', 'F']),
-            'status'                => StatusDomba::Aktif,
-            'sumber_entri'          => SumberEntri::Admin,
-            'status_verifikasi'     => StatusVerifikasi::Terverifikasi,
-            'is_foundation_stock'   => false,
-            'sire_id'               => null,
-            'dam_id'                => null,
+            'tag_id' => self::tagBaru(),
+            'nama' => fake()->optional(0.3)->firstName(),
+            'jenis_kelamin' => fake()->randomElement(JenisKelamin::cases()),
+            'tanggal_lahir' => fake()->dateTimeBetween('-6 years', '-3 years')->format('Y-m-d'),
+            'ras' => fake()->randomElement(['Garut', 'Dorper', 'Texel', 'Cross']),
+            'kandang' => 'Kandang '.fake()->randomElement(['A', 'B', 'C', 'D', 'E', 'F']),
+            'status' => StatusDomba::Aktif,
+            'sumber_entri' => SumberEntri::Admin,
+            'status_verifikasi' => StatusVerifikasi::Terverifikasi,
+            'is_foundation_stock' => false,
+            'sire_id' => null,
+            'dam_id' => null,
             'riwayat_perkawinan_id' => null,
         ];
     }
@@ -74,9 +74,9 @@ class DombaFactory extends Factory
     public function foundation(): static
     {
         return $this->state(fn () => [
-            'is_foundation_stock'   => true,
-            'sire_id'               => null,
-            'dam_id'                => null,
+            'is_foundation_stock' => true,
+            'sire_id' => null,
+            'dam_id' => null,
             'riwayat_perkawinan_id' => null,
         ]);
     }
@@ -85,13 +85,13 @@ class DombaFactory extends Factory
     public function pending(): static
     {
         return $this->state(fn () => [
-            'status_verifikasi'     => StatusVerifikasi::Pending,
-            'sumber_entri'          => SumberEntri::Peternak,
-            'tag_id'                => null,
-            'status'                => StatusDomba::Aktif,
-            'is_foundation_stock'   => false,
-            'sire_id'               => null,
-            'dam_id'                => null,
+            'status_verifikasi' => StatusVerifikasi::Pending,
+            'sumber_entri' => SumberEntri::Peternak,
+            'tag_id' => null,
+            'status' => StatusDomba::Aktif,
+            'is_foundation_stock' => false,
+            'sire_id' => null,
+            'dam_id' => null,
             'riwayat_perkawinan_id' => null,
         ]);
     }
@@ -101,7 +101,7 @@ class DombaFactory extends Factory
     {
         return $this->state(fn (array $atribut) => [
             'status_verifikasi' => StatusVerifikasi::Terverifikasi,
-            'tag_id'            => $atribut['tag_id'] ?? self::tagBaru(),
+            'tag_id' => $atribut['tag_id'] ?? self::tagBaru(),
         ]);
     }
 
@@ -109,8 +109,8 @@ class DombaFactory extends Factory
     public function anakDari(Domba|int|null $sire, Domba|int|null $dam): static
     {
         return $this->state(fn () => [
-            'sire_id'             => $sire instanceof Domba ? $sire->getKey() : $sire,
-            'dam_id'              => $dam instanceof Domba ? $dam->getKey() : $dam,
+            'sire_id' => $sire instanceof Domba ? $sire->getKey() : $sire,
+            'dam_id' => $dam instanceof Domba ? $dam->getKey() : $dam,
             'is_foundation_stock' => false,
         ]);
     }
@@ -127,15 +127,15 @@ class DombaFactory extends Factory
         }
 
         return $this->state(fn () => [
-            'sumber_entri'          => SumberEntri::KelahiranTercatat,
-            'status_verifikasi'     => StatusVerifikasi::Pending,
-            'tag_id'                => null,
-            'status'                => StatusDomba::Aktif,
-            'is_foundation_stock'   => false,
+            'sumber_entri' => SumberEntri::KelahiranTercatat,
+            'status_verifikasi' => StatusVerifikasi::Pending,
+            'tag_id' => null,
+            'status' => StatusDomba::Aktif,
+            'is_foundation_stock' => false,
             'riwayat_perkawinan_id' => $riwayat->getKey(),
-            'sire_id'               => $riwayat->sire_id,
-            'dam_id'                => $riwayat->dam_id,
-            'tanggal_lahir'         => $riwayat->tanggal_kelahiran->format('Y-m-d'),
+            'sire_id' => $riwayat->sire_id,
+            'dam_id' => $riwayat->dam_id,
+            'tanggal_lahir' => $riwayat->tanggal_kelahiran->format('Y-m-d'),
         ]);
     }
 

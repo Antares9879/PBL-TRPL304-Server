@@ -48,6 +48,6 @@ class PerformaSimulasiSeeder extends Seeder
             }
         });
 
-        $this->command?->info('PerformaSimulasiSeeder: ' . count($baris) . ' catatan performa untuk ' . count($domba) . ' domba.');
+        $this->command?->info('PerformaSimulasiSeeder: '.count($baris).' catatan performa untuk '.count($domba).' domba.');
     }
 }

@@ -22,13 +22,13 @@ class PerformaDombaFactory extends Factory
     public function definition(): array
     {
         return [
-            'client_uuid'       => null,
-            'domba_id'          => Domba::factory(),
-            'tanggal_catat'     => fake()->dateTimeBetween('-12 months', '-1 day')->format('Y-m-d'),
-            'berat'             => fake()->randomFloat(2, 20, 60),
-            'bcs_score'         => fake()->optional(0.6)->randomElement([1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5]),
+            'client_uuid' => null,
+            'domba_id' => Domba::factory(),
+            'tanggal_catat' => fake()->dateTimeBetween('-12 months', '-1 day')->format('Y-m-d'),
+            'berat' => fake()->randomFloat(2, 20, 60),
+            'bcs_score' => fake()->optional(0.6)->randomElement([1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5]),
             'catatan_kesehatan' => null,
-            'dicatat_oleh'      => User::factory(),
+            'dicatat_oleh' => User::factory(),
         ];
     }
 

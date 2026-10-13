@@ -13,7 +13,7 @@ trait HanyaNonProduction
     protected function pastikanBukanProduction(): void
     {
         if (app()->environment('production')) {
-            throw new RuntimeException(static::class . ' tidak boleh dijalankan di environment production.');
+            throw new RuntimeException(static::class.' tidak boleh dijalankan di environment production.');
         }
     }
 }

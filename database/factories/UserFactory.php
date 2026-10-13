@@ -22,19 +22,19 @@ class UserFactory extends Factory
     public function definition(): array
     {
         return [
-            'nama'          => fake()->name(),
-            'email'         => fake()->unique()->userName() . '@smartbreeding.test',
-            'password'      => static::$password ??= Hash::make('password'),
-            'role'          => RoleUser::Peternak,
-            'kandang_tugas' => 'Kandang ' . fake()->randomElement(['A', 'B', 'C', 'D', 'E', 'F']),
-            'status'        => StatusUser::Aktif,
+            'nama' => fake()->name(),
+            'email' => fake()->unique()->userName().'@smartbreeding.test',
+            'password' => static::$password ??= Hash::make('password'),
+            'role' => RoleUser::Peternak,
+            'kandang_tugas' => 'Kandang '.fake()->randomElement(['A', 'B', 'C', 'D', 'E', 'F']),
+            'status' => StatusUser::Aktif,
         ];
     }
 
     public function admin(): static
     {
         return $this->state(fn () => [
-            'role'          => RoleUser::Admin,
+            'role' => RoleUser::Admin,
             'kandang_tugas' => null,
         ]);
     }

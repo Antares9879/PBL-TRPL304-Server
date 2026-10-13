@@ -20,8 +20,8 @@ return new class extends Migration
             $table->timestamp('created_at')->useCurrent();
             $table->timestamp('updated_at')->useCurrent()->useCurrentOnUpdate();
 
-            $table->index('sire_id', 'idx_sire');
-            $table->index('dam_id', 'idx_dam');
+            $table->index('sire_id');
+            $table->index('dam_id');
 
             $table->foreign('sire_id')->references('id')->on('domba');
             $table->foreign('dam_id')->references('id')->on('domba');

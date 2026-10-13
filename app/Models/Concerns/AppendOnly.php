@@ -15,11 +15,11 @@ trait AppendOnly
     public static function bootAppendOnly(): void
     {
         static::updating(function (Model $model): never {
-            throw new LogicException($model::class . ' bersifat append-only: update tidak diizinkan.');
+            throw new LogicException($model::class.' bersifat append-only: update tidak diizinkan.');
         });
 
         static::deleting(function (Model $model): never {
-            throw new LogicException($model::class . ' bersifat append-only: delete tidak diizinkan.');
+            throw new LogicException($model::class.' bersifat append-only: delete tidak diizinkan.');
         });
     }
 }

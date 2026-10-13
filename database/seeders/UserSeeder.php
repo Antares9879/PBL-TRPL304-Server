@@ -38,6 +38,6 @@ class UserSeeder extends Seeder
                 ->save();
         }
 
-        $this->command?->info('UserSeeder: ' . count($akun) . ' akun uji (password: ' . self::PASSWORD_UJI . ').');
+        $this->command?->info('UserSeeder: '.count($akun).' akun uji (password: '.self::PASSWORD_UJI.').');
     }
 }

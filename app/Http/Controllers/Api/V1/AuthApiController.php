@@ -21,9 +21,6 @@ class AuthApiController extends Controller
 
     /**
      * Handle login request.
-     *
-     * @param LoginRequest $request
-     * @return JsonResponse
      */
     public function login(LoginRequest $request): JsonResponse
     {
@@ -35,7 +32,7 @@ class AuthApiController extends Controller
             $validated['password']
         );
 
-        if (!$user) {
+        if (! $user) {
             return ApiResponse::error('Kredensial tidak valid', [], 401);
         }
 
@@ -51,9 +48,6 @@ class AuthApiController extends Controller
 
     /**
      * Handle logout request.
-     *
-     * @param Request $request
-     * @return JsonResponse
      */
     public function logout(Request $request): JsonResponse
     {
@@ -69,9 +63,6 @@ class AuthApiController extends Controller
 
     /**
      * Get authenticated user data.
-     *
-     * @param Request $request
-     * @return JsonResponse
      */
     public function me(Request $request): JsonResponse
     {

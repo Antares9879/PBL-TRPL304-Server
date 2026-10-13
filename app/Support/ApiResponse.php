@@ -4,17 +4,13 @@ namespace App\Support;
 
 use Illuminate\Http\JsonResponse;
 use Illuminate\Pagination\CursorPaginator;
-use Illuminate\Http\Resources\Json\JsonResource;
 
 class ApiResponse
 {
     /**
      * Return a success response.
      *
-     * @param mixed $data
-     * @param array $meta
-     * @param int $status
-     * @return JsonResponse
+     * @param  mixed  $data
      */
     public static function success($data = null, array $meta = [], int $status = 200): JsonResponse
     {
@@ -24,7 +20,7 @@ class ApiResponse
             $response['data'] = $data;
         }
 
-        if (!empty($meta)) {
+        if (! empty($meta)) {
             $response['meta'] = $meta;
         }
 
@@ -33,11 +29,6 @@ class ApiResponse
 
     /**
      * Return an error response.
-     *
-     * @param string $message
-     * @param array $errors
-     * @param int $status
-     * @return JsonResponse
      */
     public static function error(string $message, array $errors = [], int $status = 400): JsonResponse
     {
@@ -46,7 +37,7 @@ class ApiResponse
             'message' => $message,
         ];
 
-        if (!empty($errors)) {
+        if (! empty($errors)) {
             $response['errors'] = $errors;
         }
 
@@ -55,10 +46,6 @@ class ApiResponse
 
     /**
      * Return a paginated response with cursor pagination.
-     *
-     * @param CursorPaginator $paginator
-     * @param string $resourceClass
-     * @return JsonResponse
      */
     public static function paginated(CursorPaginator $paginator, string $resourceClass): JsonResponse
     {
