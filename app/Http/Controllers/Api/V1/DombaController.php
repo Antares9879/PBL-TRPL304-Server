@@ -7,13 +7,13 @@ use App\Enums\StatusImportJob;
 use App\Enums\StatusVerifikasi;
 use App\Enums\SumberEntri;
 use App\Http\Controllers\Controller;
-use App\Http\Requests\Api\V1\BulkVerifyDombaRequest;
-use App\Http\Requests\Api\V1\DeactivateDombaRequest;
-use App\Http\Requests\Api\V1\ImportDombaRequest;
-use App\Http\Requests\Api\V1\PedigreeDombaRequest;
-use App\Http\Requests\Api\V1\StoreDombaRequest;
-use App\Http\Requests\Api\V1\UpdateDombaRequest;
-use App\Http\Requests\Api\V1\VerifyDombaRequest;
+use App\Http\Requests\Domba\BulkVerifyDombaRequest;
+use App\Http\Requests\Domba\DeactivateDombaRequest;
+use App\Http\Requests\Domba\ImportDombaRequest;
+use App\Http\Requests\Domba\StoreDombaRequest;
+use App\Http\Requests\Domba\UpdateDombaRequest;
+use App\Http\Requests\Domba\VerifyDombaRequest;
+use App\Http\Requests\Pedigree\ShowPedigreeRequest;
 use App\Http\Resources\DombaResource;
 use App\Jobs\ImportDombaCsvJob;
 use App\Models\Domba;
@@ -258,7 +258,7 @@ class DombaController extends Controller
     /**
      * @param  int  $id
      */
-    public function pedigree(PedigreeDombaRequest $request, $id, PedigreeQuery $pedigreeQuery): JsonResponse
+    public function pedigree(ShowPedigreeRequest $request, $id, PedigreeQuery $pedigreeQuery): JsonResponse
     {
         $domba = Domba::find($id);
 

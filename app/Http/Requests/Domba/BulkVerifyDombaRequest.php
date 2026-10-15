@@ -1,10 +1,10 @@
 <?php
 
-namespace App\Http\Requests\Api\V1;
+namespace App\Http\Requests\Domba;
 
 use Illuminate\Foundation\Http\FormRequest;
 
-class DeactivateDombaRequest extends FormRequest
+class BulkVerifyDombaRequest extends FormRequest
 {
     public function authorize(): bool
     {
@@ -14,7 +14,8 @@ class DeactivateDombaRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'alasan' => ['nullable', 'string', 'max:255'],
+            'ids' => ['required', 'array', 'min:1'],
+            'ids.*' => ['integer'],
         ];
     }
 }
