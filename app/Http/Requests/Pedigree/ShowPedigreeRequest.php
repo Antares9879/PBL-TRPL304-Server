@@ -1,11 +1,11 @@
 <?php
 
-namespace App\Http\Requests\Api\V1;
+namespace App\Http\Requests\Pedigree;
 
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 
-class PedigreeDombaRequest extends FormRequest
+class ShowPedigreeRequest extends FormRequest
 {
     /**
      * Determine if the user is authorized to make this request.

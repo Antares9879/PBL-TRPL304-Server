@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Http\Requests\Api\V1;
+namespace App\Http\Requests\Domba;
 
 use App\Enums\JenisKelamin;
 use Illuminate\Contracts\Validation\ValidationRule;
