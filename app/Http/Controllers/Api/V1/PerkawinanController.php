@@ -8,7 +8,7 @@ use App\Enums\SumberEntri;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\LaporkanKelahiranRequest;
 use App\Http\Requests\Api\V1\StorePerkawinanRequest;
-use App\Http\Resources\Api\V1\PerkawinanResource;
+use App\Http\Resources\PerkawinanResource;
 use App\Models\Domba;
 use App\Models\PerformaDomba;
 use App\Models\RiwayatPerkawinan;

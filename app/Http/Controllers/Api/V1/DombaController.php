@@ -14,7 +14,7 @@ use App\Http\Requests\Api\V1\PedigreeDombaRequest;
 use App\Http\Requests\Api\V1\StoreDombaRequest;
 use App\Http\Requests\Api\V1\UpdateDombaRequest;
 use App\Http\Requests\Api\V1\VerifyDombaRequest;
-use App\Http\Resources\Api\V1\DombaResource;
+use App\Http\Resources\DombaResource;
 use App\Jobs\ImportDombaCsvJob;
 use App\Models\Domba;
 use App\Models\ImportJob;

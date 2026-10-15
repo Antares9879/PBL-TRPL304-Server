@@ -4,7 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\StorePerformaRequest;
-use App\Http\Resources\Api\V1\PerformaResource;
+use App\Http\Resources\PerformaResource;
 use App\Models\PerformaDomba;
 use App\Support\ApiResponse;
 use Illuminate\Http\JsonResponse;
