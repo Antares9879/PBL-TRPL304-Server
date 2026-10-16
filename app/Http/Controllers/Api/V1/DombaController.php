@@ -83,7 +83,7 @@ class DombaController extends Controller
 
         $domba = new Domba($validated);
         // Set default implicit values
-        $domba->status = StatusDomba::BreedingStock; // Asumsi dari draft
+        $domba->status = StatusDomba::Aktif; 
         $domba->status_verifikasi = StatusVerifikasi::Pending;
         $domba->sumber_entri = $request->user()->isAdmin() ? SumberEntri::Admin : SumberEntri::Peternak;
 
