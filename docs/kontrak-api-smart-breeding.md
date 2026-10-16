@@ -207,6 +207,38 @@ file: <csv>
 ```
 > `bcs_score` murni informasional — tidak ikut dihitung sebagai trait di Skor Performa Mode 3 (Bagian 7).
 
+# Kontrak API — Modul 3 Performa Snippet
+
+Berlaku untuk semua role terautentikasi (`auth:sanctum`). Tabel **append-only**: tidak ada endpoint ubah/hapus;
+koreksi data dikirim sebagai entri baru.
+
+## POST /api/v1/performa
+
+| Field | Tipe | Wajib | Aturan |
+|---|---|---|---|
+| `client_uuid` | string (UUID) | ya | dibuat klien, dipakai untuk idempotency; huruf besar/kecil dianggap sama |
+| `domba_id` | integer | ya | harus ada; domba **terverifikasi** dan **tidak non_aktif** |
+| `tanggal_catat` | string `YYYY-MM-DD` | ya | tidak sebelum `tanggal_lahir`; maksimal besok (toleransi zona waktu) |
+| `berat` | number (kg, maks. 2 desimal) | salah satu dari tiga | 0,5–200 |
+| `bcs_score` | number (maks. 1 desimal) | salah satu dari tiga | 1–5 |
+| `catatan_kesehatan` | string | salah satu dari tiga | maks. 2000 karakter |
+
+`dicatat_oleh` diambil dari token, **bukan** dari body.
+
+| Status | Kondisi |
+|---|---|
+| 201 | entri baru tersimpan |
+| 200 | `client_uuid` sudah pernah diterima **dengan isi yang sama** → entri lama dikembalikan (aman untuk retry sync) |
+| 422 | validasi gagal; domba pending/non_aktif; tanggal sebelum lahir; `client_uuid` sama tetapi isi **berbeda** |
+| 401 | tanpa/tidak valid token |
+
+Response `data`: `id, client_uuid, domba_id, tanggal_catat, berat, bcs_score, catatan_kesehatan, dicatat_oleh, created_at`.
+
+## GET /api/v1/performa?domba_id={id}&limit={1-100}&cursor={opaque}
+
+`domba_id` wajib. Urutan: `tanggal_catat` terbaru dulu, lalu `id` terbaru. `meta.next_cursor` dan `meta.has_more` seperti endpoint lain.
+Bila satu domba punya lebih dari satu entri pada tanggal yang sama (koreksi), perhitungan skor memakai entri dengan `id` terbesar.
+
 ---
 
 ## 6. Modul 4 — Riwayat Perkawinan
