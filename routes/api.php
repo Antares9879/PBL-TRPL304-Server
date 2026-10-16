@@ -5,7 +5,7 @@ use App\Http\Controllers\Api\V1\AuthApiController;
 use App\Http\Controllers\Api\V1\DashboardController;
 use App\Http\Controllers\Api\V1\DombaController;
 use App\Http\Controllers\Api\V1\KekerabatanController;
-use App\Http\Controllers\Api\V1\PerformaController;
+use App\Http\Controllers\Api\V1\PerformaApiController;
 use App\Http\Controllers\Api\V1\PerkawinanController;
 use App\Http\Controllers\Api\V1\UserController;
 use Illuminate\Support\Facades\Route;
@@ -30,8 +30,8 @@ Route::prefix('v1')->group(function () {
 
         // Modul 3: Pencatatan Performa
         Route::middleware('role:admin,peternak')->group(function () {
-            Route::get('performa', [PerformaController::class, 'index']);
-            Route::post('performa', [PerformaController::class, 'store']);
+            Route::get('performa', [PerformaApiController::class, 'index']);
+            Route::post('performa', [PerformaApiController::class, 'store']);
         });
 
         // Modul 4: Riwayat Perkawinan
