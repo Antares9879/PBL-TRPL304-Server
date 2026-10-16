@@ -13,12 +13,10 @@ use App\Http\Requests\Domba\ImportDombaRequest;
 use App\Http\Requests\Domba\StoreDombaRequest;
 use App\Http\Requests\Domba\UpdateDombaRequest;
 use App\Http\Requests\Domba\VerifyDombaRequest;
-use App\Http\Requests\Pedigree\ShowPedigreeRequest;
 use App\Http\Resources\DombaResource;
 use App\Jobs\ImportDombaCsvJob;
 use App\Models\Domba;
 use App\Models\ImportJob;
-use App\Queries\PedigreeQuery;
 use App\Services\AuditLogger;
 use App\Support\ApiResponse;
 use Illuminate\Http\JsonResponse;
@@ -83,7 +81,7 @@ class DombaController extends Controller
 
         $domba = new Domba($validated);
         // Set default implicit values
-        $domba->status = StatusDomba::BreedingStock; // Asumsi dari draft
+        $domba->status = StatusDomba::Aktif; 
         $domba->status_verifikasi = StatusVerifikasi::Pending;
         $domba->sumber_entri = $request->user()->isAdmin() ? SumberEntri::Admin : SumberEntri::Peternak;
 
@@ -253,33 +251,6 @@ class DombaController extends Controller
         );
 
         return ApiResponse::success(new DombaResource($domba));
-    }
-
-    /**
-     * @param  int  $id
-     */
-    public function pedigree(ShowPedigreeRequest $request, $id, PedigreeQuery $pedigreeQuery): JsonResponse
-    {
-        $domba = Domba::find($id);
-
-        if (! $domba) {
-            return ApiResponse::error('Resource tidak ditemukan', [], 404);
-        }
-
-        $validated = $request->validated();
-        $arah = $validated['arah'] ?? 'leluhur';
-        $kedalaman = (int) ($validated['kedalaman'] ?? 4);
-
-        $tree = $pedigreeQuery->getPedigree($id, $arah, $kedalaman);
-
-        if (! $tree) {
-            return ApiResponse::error('Gagal memuat silsilah', [], 500);
-        }
-
-        // Add kelengkapan_data indicator based on contract (simplified logic here)
-        $tree['kelengkapan_data'] = 'sebagian';
-
-        return ApiResponse::success($tree);
     }
 
     public function import(ImportDombaRequest $request): JsonResponse

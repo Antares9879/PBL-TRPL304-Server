@@ -2,121 +2,106 @@
 
 namespace App\Queries;
 
+use App\Enums\ArahPedigree;
 use Illuminate\Support\Facades\DB;
 
-class PedigreeQuery
+/**
+ * SATU-SATUNYA tempat raw SQL untuk silsilah. Semua nilai masuk lewat binding (?), tidak pernah interpolasi.
+ * UNION (bukan UNION ALL) membuang baris kembar per (id, sire_id, dam_id, depth); pedigree collapse tetap
+ * menghasilkan satu baris per id setelah GROUP BY. Hasil BUKAN pohon: pohon dirakit di PedigreeTreeBuilder.
+ */
+final class PedigreeQuery
 {
+    /** Pengaman terakhir terhadap ledakan baris (keturunan). */
+    private const BATAS_BARIS = 20000;
+
+    private const SQL_LELUHUR = <<<'SQL'
+        WITH RECURSIVE jalur (id, sire_id, dam_id, depth) AS (
+            SELECT id, sire_id, dam_id, 0 FROM domba WHERE id = ?
+            UNION
+            SELECT d.id, d.sire_id, d.dam_id, j.depth + 1
+            FROM domba d
+            JOIN jalur j ON d.id = j.sire_id OR d.id = j.dam_id
+            WHERE j.depth < ?
+        )
+        SELECT id, sire_id, dam_id, MIN(depth) AS jarak
+        FROM jalur
+        GROUP BY id, sire_id, dam_id
+        ORDER BY jarak, id
+        LIMIT ?
+        SQL;
+
+    private const SQL_KETURUNAN = <<<'SQL'
+        WITH RECURSIVE jalur (id, sire_id, dam_id, depth) AS (
+            SELECT id, sire_id, dam_id, 0 FROM domba WHERE id = ?
+            UNION
+            SELECT d.id, d.sire_id, d.dam_id, j.depth + 1
+            FROM domba d
+            JOIN jalur j ON d.sire_id = j.id OR d.dam_id = j.id
+            WHERE j.depth < ?
+        )
+        SELECT id, sire_id, dam_id, MIN(depth) AS jarak
+        FROM jalur
+        GROUP BY id, sire_id, dam_id
+        ORDER BY jarak, id
+        LIMIT ?
+        SQL;
+
     /**
-     * @param  string  $arah  'leluhur' atau 'keturunan'
+     * Baris relasi (satu per id) dari akar sampai $kedalaman. Untuk keturunan ditelusuri SATU level lebih dalam,
+     * hanya agar builder tahu apakah simpul di batas kedalaman masih punya anak (flag terpotong).
+     *
+     * @return list<array{id:int, sire_id:?int, dam_id:?int}>
      */
-    public function getPedigree(int $dombaId, string $arah = 'leluhur', int $kedalaman = 4): array
+    public function relasi(int $akarId, ArahPedigree $arah, int $kedalaman): array
     {
-        $kedalaman = min($kedalaman, 6);
+        [$sql, $maks] = match ($arah) {
+            ArahPedigree::Leluhur => [self::SQL_LELUHUR, $kedalaman],
+            ArahPedigree::Keturunan => [self::SQL_KETURUNAN, $kedalaman + 1],
+        };
 
-        if ($arah === 'leluhur') {
-            return $this->getLeluhur($dombaId, $kedalaman);
-        } else {
-            return $this->getKeturunan($dombaId, $kedalaman);
-        }
+        $baris = DB::select($sql, [$akarId, $maks, self::BATAS_BARIS]);
+
+        return array_map(static fn (object $b): array => [
+            'id' => (int) $b->id,
+            'sire_id' => $b->sire_id === null ? null : (int) $b->sire_id,
+            'dam_id' => $b->dam_id === null ? null : (int) $b->dam_id,
+        ], $baris);
     }
 
-    private function getLeluhur(int $dombaId, int $maxDepth): array
+    /**
+     * Atribut tampilan untuk id yang benar-benar masuk pohon (satu query terikat, tanpa relasi Eloquent).
+     *
+     * @param  list<int>  $ids
+     * @return array<int, array<string, mixed>> id => atribut
+     */
+    public function atribut(array $ids): array
     {
-        // Parameter binding protects against SQL injection
-        $query = '
-            WITH RECURSIVE Ancestors AS (
-                SELECT id, tag_id, nama, sire_id, dam_id, 1 AS depth
-                FROM domba
-                WHERE id = ?
-                
-                UNION ALL
-                
-                SELECT d.id, d.tag_id, d.nama, d.sire_id, d.dam_id, a.depth + 1
-                FROM domba d
-                INNER JOIN Ancestors a ON d.id = a.sire_id OR d.id = a.dam_id
-                WHERE a.depth < ?
-            )
-            SELECT * FROM Ancestors;
-        ';
-
-        $results = DB::select($query, [$dombaId, $maxDepth]);
-
-        // Transform linear result to nested structure
-        return $this->buildLeluhurTree($results, $dombaId, 1, $maxDepth);
-    }
-
-    private function buildLeluhurTree(array $results, $currentId, $currentDepth, $maxDepth): ?array
-    {
-        if ($currentDepth > $maxDepth) {
-            return null;
+        if ($ids === []) {
+            return [];
         }
 
-        $node = collect($results)->firstWhere('id', $currentId);
-        if (! $node) {
-            return null;
+        $baris = DB::table('domba')
+            ->whereIn('id', $ids)
+            ->get(['id', 'tag_id', 'nama', 'jenis_kelamin', 'tanggal_lahir', 'ras', 'status', 'status_verifikasi', 'is_foundation_stock', 'sire_id', 'dam_id']);
+
+        $hasil = [];
+        foreach ($baris as $b) {
+            $hasil[(int) $b->id] = [
+                'id' => (int) $b->id,
+                'tag_id' => $b->tag_id,
+                'nama' => $b->nama,
+                'jenis_kelamin' => $b->jenis_kelamin,
+                'tanggal_lahir' => $b->tanggal_lahir === null ? null : substr((string) $b->tanggal_lahir, 0, 10),
+                'ras' => $b->ras,
+                'status' => $b->status,
+                'status_verifikasi' => $b->status_verifikasi,
+                'is_foundation_stock' => (bool) $b->is_foundation_stock,
+                'sire_id' => $b->sire_id === null ? null : (int) $b->sire_id,
+                'dam_id' => $b->dam_id === null ? null : (int) $b->dam_id,
+            ];
         }
 
-        return [
-            'id' => $node->id,
-            'tag_id' => $node->tag_id,
-            'nama' => $node->nama,
-            'sire' => $node->sire_id ? $this->buildLeluhurTree($results, $node->sire_id, $currentDepth + 1, $maxDepth) : null,
-            'dam' => $node->dam_id ? $this->buildLeluhurTree($results, $node->dam_id, $currentDepth + 1, $maxDepth) : null,
-        ];
-    }
-
-    private function getKeturunan(int $dombaId, int $maxDepth): array
-    {
-        $query = '
-            WITH RECURSIVE Descendants AS (
-                SELECT id, tag_id, nama, sire_id, dam_id, 1 AS depth
-                FROM domba
-                WHERE id = ?
-                
-                UNION ALL
-                
-                SELECT d.id, d.tag_id, d.nama, d.sire_id, d.dam_id, a.depth + 1
-                FROM domba d
-                INNER JOIN Descendants a ON d.sire_id = a.id OR d.dam_id = a.id
-                WHERE a.depth < ?
-            )
-            SELECT * FROM Descendants;
-        ';
-
-        $results = DB::select($query, [$dombaId, $maxDepth]);
-
-        // Transform linear result to nested structure
-        return $this->buildKeturunanTree($results, $dombaId, 1, $maxDepth);
-    }
-
-    private function buildKeturunanTree(array $results, $currentId, $currentDepth, $maxDepth): ?array
-    {
-        if ($currentDepth > $maxDepth) {
-            return null;
-        }
-
-        $node = collect($results)->firstWhere('id', $currentId);
-        if (! $node) {
-            return null;
-        }
-
-        $anakRows = collect($results)->filter(function ($row) use ($currentId) {
-            return $row->sire_id == $currentId || $row->dam_id == $currentId;
-        });
-
-        $anak = [];
-        foreach ($anakRows as $anakRow) {
-            $anakNode = $this->buildKeturunanTree($results, $anakRow->id, $currentDepth + 1, $maxDepth);
-            if ($anakNode) {
-                $anak[] = $anakNode;
-            }
-        }
-
-        return [
-            'id' => $node->id,
-            'tag_id' => $node->tag_id,
-            'nama' => $node->nama,
-            'anak' => $anak,
-        ];
+        return $hasil;
     }
 }

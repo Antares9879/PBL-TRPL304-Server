@@ -167,27 +167,78 @@ file: <csv>
 
 ---
 
-## 4. Modul 2 — Pedigree Viewer
+## 4. Modul 2 — Pedigree Viewer  *(pengganti Bagian 4 di `docs/kontrak-api-smart-breeding.md`)*
 
 | Method | Path | Role | Deskripsi |
 |---|---|---|---|
-| GET | `/domba/{id}/pedigree` | Admin, Peternak | Pohon silsilah individu |
+| GET | `/domba/{id}/pedigree` | Admin, Peternak | Pohon silsilah satu individu (`{id}` wajib angka; selain itu 404) |
 
-**GET /domba/{id}/pedigree?arah=leluhur&kedalaman=4**
-- `arah`: `leluhur` (ke atas) atau `keturunan` (ke bawah)
-- `kedalaman`: default 4, maksimum 6 (dibatasi — traversal terlalu dalam mahal secara query meski pakai CTE)
+**Query params**
+
+| Param | Nilai | Default | Keterangan |
+|---|---|---|---|
+| `arah` | `leluhur` \| `keturunan` | `leluhur` | di luar enum → 422 |
+| `kedalaman` | integer 1–6 | `4` | di luar rentang / bukan integer → 422. Dibatasi karena traversal rekursif mahal |
+
+**Semua status domba** (termasuk `pending` dan `non_aktif`) boleh menjadi akar dan simpul. Simpul `pending` bisa membawa
+tetua yang belum diverifikasi admin dan `tag_id` null — client wajib menampilkan `status_verifikasi`.
+
+**Field simpul** (sama untuk kedua arah): `id, tag_id, nama, jenis_kelamin, tanggal_lahir, ras, status, status_verifikasi, kelengkapan_data, terpotong`
+- `arah=leluhur` menambah `sire` dan `dam` (objek simpul, atau `null`).
+- `arah=keturunan` menambah `anak` (array simpul, `[]` bila tidak ada).
+
+**`kelengkapan_data`** — per simpul, dihitung dari kolom `sire_id`/`dam_id`/`is_foundation_stock` simpul itu sendiri (bukan agregat pohon):
+
+| Nilai | Arti |
+|---|---|
+| `lengkap` | sire dan dam keduanya tercatat |
+| `sebagian` | hanya salah satu tercatat |
+| `foundation` | keduanya NULL **secara disengaja** (`is_foundation_stock = true`, ternak dari luar) |
+| `tidak_diketahui` | keduanya NULL tanpa flag foundation = data silsilah hilang |
+
+**`terpotong`** — per simpul: `true` bila simpul itu masih punya tetua (leluhur) / anak (keturunan) yang **tidak ikut ditampilkan**,
+karena batas `kedalaman` atau batas jumlah simpul. `sire: null` / `anak: []` **hanya** berarti "tidak ada" bila `terpotong = false`.
+
+**Pedigree collapse:** individu yang sama muncul di setiap cabang yang memuatnya (mis. kakek yang sama lewat jalur ayah dan ibu).
+
+**`meta`:** `arah`, `kedalaman`, `jumlah_simpul` (dihitung per kemunculan), `batas_simpul` (500), `terpotong` (true bila ada simpul terpotong).
+Batas simpul berlaku untuk kedua arah, tetapi praktis hanya kena pada `keturunan`; simpul diisi per level (level dangkal utuh lebih dulu).
+
 ```json
+// GET /domba/501/pedigree?arah=leluhur&kedalaman=2
 {
   "success": true,
   "data": {
-    "id": 501, "tag_id": "D-2001",
-    "sire": { "id": 12, "tag_id": "...", "sire": {...}, "dam": {...} },
-    "dam": { "id": 34, "tag_id": "...", "sire": null, "dam": null },
-    "kelengkapan_data": "sebagian"
-  }
+    "id": 501, "tag_id": "D-2001", "nama": null, "jenis_kelamin": "betina", "tanggal_lahir": "2026-01-10",
+    "ras": "Dorper", "status": "aktif", "status_verifikasi": "terverifikasi",
+    "kelengkapan_data": "lengkap", "terpotong": false,
+    "sire": { "id": 12, "tag_id": "...", "...": "...", "kelengkapan_data": "lengkap", "terpotong": false,
+              "sire": { "id": 3, "kelengkapan_data": "foundation", "terpotong": false, "sire": null, "dam": null, "...": "..." },
+              "dam":  { "id": 4, "kelengkapan_data": "tidak_diketahui", "terpotong": false, "sire": null, "dam": null, "...": "..." } },
+    "dam":  { "id": 34, "kelengkapan_data": "lengkap", "terpotong": true, "sire": null, "dam": null, "...": "..." }
+  },
+  "meta": { "arah": "leluhur", "kedalaman": 2, "jumlah_simpul": 5, "batas_simpul": 500, "terpotong": true }
 }
 ```
-> Implementasi via raw SQL recursive CTE terparameterisasi (`PedigreeQuery`) — lihat catatan keamanan di dokumen `desain-basis-data-keamanan-smart-breeding.md` Bagian 2 & 6.
+```json
+// GET /domba/12/pedigree?arah=keturunan&kedalaman=1
+{
+  "success": true,
+  "data": { "id": 12, "...": "...", "kelengkapan_data": "lengkap", "terpotong": false,
+            "anak": [ { "id": 501, "...": "...", "terpotong": true, "anak": [] } ] },
+  "meta": { "arah": "keturunan", "kedalaman": 1, "jumlah_simpul": 2, "batas_simpul": 500, "terpotong": true }
+}
+```
+
+| Kode | Kondisi |
+|---|---|
+| 200 | sukses |
+| 401 | tanpa/tidak valid token |
+| 404 | domba tidak ada, atau `{id}` bukan angka murni |
+| 422 | `arah` / `kedalaman` tidak valid |
+
+> Implementasi: raw SQL recursive CTE terparameterisasi hanya di `app/Queries/PedigreeQuery.php`; pohon dirakit di PHP (`app/Support/PedigreeTreeBuilder.php`).
+> Catatan keamanan di dokumen `desain-basis-data-keamanan-smart-breeding.md` Bagian 2 & 6.
 
 ---
 
@@ -207,7 +258,7 @@ file: <csv>
 ```
 > `bcs_score` murni informasional — tidak ikut dihitung sebagai trait di Skor Performa Mode 3 (Bagian 7).
 
-# Kontrak API — Modul 3 Performa Snippet
+# Kontrak API — Modul 3 Performa (Pembaruan)
 
 Berlaku untuk semua role terautentikasi (`auth:sanctum`). Tabel **append-only**: tidak ada endpoint ubah/hapus;
 koreksi data dikirim sebagai entri baru.

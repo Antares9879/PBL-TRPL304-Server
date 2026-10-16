@@ -208,7 +208,7 @@ class DombaCrudTest extends TestCase
                 'data' => [
                     'tag_id' => 'TEST-001',
                     'nama' => 'Domba Baru',
-                    'status' => 'breeding_stock',
+                    'status' => 'aktif',
                     'status_verifikasi' => 'pending',
                     'sumber_entri' => 'peternak',
                 ],

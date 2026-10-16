@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\V1\KekerabatanController;
 use App\Http\Controllers\Api\V1\PerformaApiController;
 use App\Http\Controllers\Api\V1\PerkawinanController;
 use App\Http\Controllers\Api\V1\UserController;
+use App\Http\Controllers\Api\V1\PedigreeApiController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function () {
@@ -25,7 +26,6 @@ Route::prefix('v1')->group(function () {
             Route::get('domba', [DombaController::class, 'index']);
             Route::get('domba/{id}', [DombaController::class, 'show']);
             Route::post('domba', [DombaController::class, 'store']);
-            Route::get('domba/{id}/pedigree', [DombaController::class, 'pedigree']);
         });
 
         // Modul 3: Pencatatan Performa
@@ -39,6 +39,11 @@ Route::prefix('v1')->group(function () {
             Route::get('perkawinan', [PerkawinanController::class, 'index']);
             Route::post('perkawinan', [PerkawinanController::class, 'store']);
             Route::post('perkawinan/{id}/laporkan-kelahiran', [PerkawinanController::class, 'laporkanKelahiran']);
+        });
+
+        // Modul 5: Pedigree
+        Route::middleware('role:admin,peternak')->group(function () {
+            Route::get('domba/{domba}/pedigree', [PedigreeApiController::class, 'show'])->whereNumber('domba');
         });
 
         // Modul 7: Kekerabatan & Rekomendasi
