@@ -15,6 +15,7 @@ use App\Http\Requests\Domba\UpdateDombaRequest;
 use App\Http\Requests\Domba\VerifyDombaRequest;
 use App\Http\Resources\DombaResource;
 use App\Jobs\ImportDombaCsvJob;
+use App\Jobs\RecomputeKekerabatanJob;
 use App\Models\Domba;
 use App\Models\ImportJob;
 use App\Services\AuditLogger;
@@ -81,7 +82,7 @@ class DombaController extends Controller
 
         $domba = new Domba($validated);
         // Set default implicit values
-        $domba->status = StatusDomba::Aktif; 
+        $domba->status = StatusDomba::Aktif;
         $domba->status_verifikasi = StatusVerifikasi::Pending;
         $domba->sumber_entri = $request->user()->isAdmin() ? SumberEntri::Admin : SumberEntri::Peternak;
 
@@ -123,6 +124,10 @@ class DombaController extends Controller
         }
 
         $domba->save();
+
+        if ($domba->wasChanged(['sire_id', 'dam_id'])) {
+            dispatch(RecomputeKekerabatanJob::penuh());
+        }
 
         $auditLogger->logModelChange(
             $request->user(),
@@ -167,6 +172,9 @@ class DombaController extends Controller
 
         $domba->save();
 
+        // tetua ikut berubah → keturunan yang sudah ada ikut terdampak → penuh; selain itu cukup inkremental
+        dispatch($domba->wasChanged(['sire_id', 'dam_id']) ? RecomputeKekerabatanJob::penuh() : RecomputeKekerabatanJob::inkremental($domba->id));
+
         $auditLogger->logModelChange(
             $request->user(),
             'verify',
@@ -197,6 +205,8 @@ class DombaController extends Controller
                         $domba->status_verifikasi = StatusVerifikasi::Terverifikasi;
                         $domba->is_foundation_stock = empty($domba->sire_id) && empty($domba->dam_id);
                         $domba->save();
+
+                        dispatch(RecomputeKekerabatanJob::inkremental($domba->id));
 
                         $auditLogger->logModelChange(
                             $request->user(),
@@ -240,6 +250,8 @@ class DombaController extends Controller
         $oldData = $domba->toArray();
         $domba->status = StatusDomba::NonAktif;
         $domba->save();
+
+        dispatch(RecomputeKekerabatanJob::inkremental($domba->id));   // menghapus pasangannya dari cache
 
         $auditLogger->logModelChange(
             $request->user(),

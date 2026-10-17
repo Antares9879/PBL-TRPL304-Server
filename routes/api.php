@@ -4,11 +4,11 @@ use App\Http\Controllers\Api\V1\AuditLogController;
 use App\Http\Controllers\Api\V1\AuthApiController;
 use App\Http\Controllers\Api\V1\DashboardController;
 use App\Http\Controllers\Api\V1\DombaController;
-use App\Http\Controllers\Api\V1\KekerabatanController;
+use App\Http\Controllers\Api\V1\KekerabatanApiController;
+use App\Http\Controllers\Api\V1\PedigreeApiController;
 use App\Http\Controllers\Api\V1\PerformaApiController;
 use App\Http\Controllers\Api\V1\PerkawinanController;
 use App\Http\Controllers\Api\V1\UserController;
-use App\Http\Controllers\Api\V1\PedigreeApiController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function () {
@@ -48,8 +48,8 @@ Route::prefix('v1')->group(function () {
 
         // Modul 7: Kekerabatan & Rekomendasi
         Route::middleware('role:admin,peternak')->group(function () {
-            Route::get('kekerabatan/check', [KekerabatanController::class, 'check']);
-            Route::get('kekerabatan/recommend/{domba_id}', [KekerabatanController::class, 'recommend']);
+            Route::get('kekerabatan/check', [KekerabatanApiController::class, 'check']);
+            Route::get('kekerabatan/recommend/{domba}', [KekerabatanApiController::class, 'recommend']);
         });
 
         Route::middleware('role:admin')->group(function () {
