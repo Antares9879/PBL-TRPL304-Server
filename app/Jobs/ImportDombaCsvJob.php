@@ -102,6 +102,9 @@ class ImportDombaCsvJob implements ShouldQueue
             $importJob->detail_gagal = $errors;
             $importJob->save();
 
+            dispatch(RecomputeKekerabatanJob::penuh());
+            dispatch(new RecomputeSkorPerformaJob);
+
             Storage::delete($this->filePath);
 
         } catch (Throwable $e) {

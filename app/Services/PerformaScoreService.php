@@ -2,103 +2,80 @@
 
 namespace App\Services;
 
-use App\Enums\StatusDomba;
-use App\Models\Domba;
-use App\Models\PerformaDomba;
-use App\Models\RiwayatPerkawinan;
+use App\Queries\ReproduksiQuery;
+use App\Queries\SkorPerformaQuery;
+use App\Support\PerformaScoreCalculator;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
+/**
+ * Recompute skor performa (renormalisasi PENUH populasi breeding stock aktif terverifikasi).
+ * Dijadwalkan harian + setelah import; BUKAN per entri performa (normalisasi persentil bergantung pada seluruh populasi).
+ */
 class PerformaScoreService
 {
-    /**
-     * Hitung ulang skor performa seluruh populasi breeding stock aktif
-     */
-    public function recomputeAll(): void
+    private const LOCK = 'skor-performa-recompute';
+
+    public function __construct(
+        private readonly SkorPerformaQuery $skor,
+        private readonly ReproduksiQuery $reproduksi,
+    ) {}
+
+    /** @return array{individu:int, cukup:int, tidak_cukup:int, detik:float} */
+    public function hitungSemua(): array
     {
-        $dombas = Domba::where('status', StatusDomba::BreedingStock)->get();
+        return Cache::lock(self::LOCK, (int) config('kekerabatan.lock.ttl_detik'))
+            ->block((int) config('kekerabatan.lock.tunggu_detik'), function (): array {
+                $mulai = microtime(true);
+                $c = config('kekerabatan.performa');
 
-        // Cari nilai max/min populasi untuk normalisasi
-        // 1. Berat sapih / maksimum dari PerformaDomba
-        $maxBerat = PerformaDomba::max('berat') ?? 1;
+                $populasi = $this->skor->populasi();
+                $sapih = $this->skor->beratSapih((int) $c['sapih_umur_min'], (int) $c['sapih_umur_maks'], (int) $c['sapih_umur_acuan']);
 
-        // 2. Jumlah anak per kelahiran dari RiwayatPerkawinan
-        $statsAnak = DB::select('
-            SELECT r.id, count(d.id) as jml_anak
-            FROM riwayat_perkawinan r
-            LEFT JOIN domba d ON d.riwayat_perkawinan_id = r.id
-            GROUP BY r.id
-        ');
-        $maxAnak = 1;
-        foreach ($statsAnak as $stat) {
-            if ($stat->jml_anak > $maxAnak) {
-                $maxAnak = $stat->jml_anak;
-            }
-        }
+                // Sisi induk hanya untuk betina, sisi pejantan hanya untuk jantan (data buruk: sire_id menunjuk betina diabaikan).
+                $perInduk = $this->reproduksi->rataAnakPerInduk();
+                $perPejantan = $this->reproduksi->rataAnakPerPejantan();
+                $rataAnak = [];
+                foreach ($populasi as $p) {
+                    $sumber = $p['jenis_kelamin'] === 'betina' ? $perInduk : $perPejantan;
+                    if (isset($sumber[$p['id']])) {
+                        $rataAnak[$p['id']] = $sumber[$p['id']];
+                    }
+                }
 
-        foreach ($dombas as $domba) {
-            $this->hitungSkorIndividu($domba, $maxBerat, $maxAnak);
-        }
-    }
+                $hasil = (new PerformaScoreCalculator(
+                    (int) $c['minimal_individu_per_trait'],
+                    (float) $c['bobot_sapih'],
+                    (float) $c['bobot_jumlah_anak_induk'],
+                    (float) $c['bobot_jumlah_anak_pejantan'],
+                ))->hitung($populasi, $sapih, $rataAnak);
 
-    protected function hitungSkorIndividu(Domba $domba, $maxBerat, $maxAnak): void
-    {
-        // 1. Ambil rata-rata berat
-        $avgBerat = PerformaDomba::where('domba_id', $domba->id)->avg('berat') ?? 0;
+                $stempel = now()->format('Y-m-d H:i:s');
+                $baris = [];
+                $cukup = 0;
+                foreach ($hasil as $id => $r) {
+                    $cukup += $r['skor'] !== null ? 1 : 0;
+                    $baris[] = [
+                        'domba_id' => $id,
+                        'skor_performa' => $r['skor'],
+                        'status_data' => $r['status']->value,
+                        'catatan_agregasi' => $r['catatan']?->value,
+                        'terakhir_dihitung' => $stempel,
+                    ];
+                }
 
-        // 2. Ambil fekunditas (jumlah anak)
-        $avgAnak = 0;
-        $isLangsung = null;
+                DB::transaction(fn () => $this->skor->tulis($baris, array_keys($hasil)));
 
-        if ($domba->jenis_kelamin === 'betina') {
-            $perkawinans = RiwayatPerkawinan::where('dam_id', $domba->id)->pluck('id');
-            if ($perkawinans->count() > 0) {
-                $jmlAnak = Domba::whereIn('riwayat_perkawinan_id', $perkawinans)->count();
-                $avgAnak = $jmlAnak / $perkawinans->count();
-                $isLangsung = 'langsung';
-            }
-        } else {
-            $perkawinans = RiwayatPerkawinan::where('sire_id', $domba->id)->pluck('id');
-            if ($perkawinans->count() > 0) {
-                $jmlAnak = Domba::whereIn('riwayat_perkawinan_id', $perkawinans)->count();
-                $avgAnak = $jmlAnak / $perkawinans->count();
-                $isLangsung = 'tidak_langsung';
-            }
-        }
+                $ringkas = [
+                    'individu' => count($baris),
+                    'cukup' => $cukup,
+                    'tidak_cukup' => count($baris) - $cukup,
+                    'detik' => round(microtime(true) - $mulai, 2),
+                ];
+                Log::info('Recompute skor performa selesai', $ringkas);
 
-        // Jika tidak ada data performa sama sekali, status = tidak_cukup
-        if ($avgBerat == 0 && $avgAnak == 0) {
-            DB::table('skor_performa')->updateOrInsert(
-                ['domba_id' => $domba->id],
-                [
-                    'skor_performa' => null,
-                    'status_data' => 'tidak_cukup',
-                    'catatan_agregasi' => null,
-                    'terakhir_dihitung' => now(),
-                ]
-            );
-
-            return;
-        }
-
-        // Normalisasi
-        $normBerat = $avgBerat / $maxBerat;
-        $normAnak = $avgAnak / $maxAnak;
-
-        // Pembobotan sederhana (misal 50-50, bisa diadjust)
-        $skor = ($normBerat * 0.5) + ($normAnak * 0.5);
-        if ($domba->jenis_kelamin === 'jantan' && $isLangsung === 'tidak_langsung') {
-            // Beri bobot lebih rendah untuk pejantan pada trait anak
-            $skor = ($normBerat * 0.7) + ($normAnak * 0.3);
-        }
-
-        DB::table('skor_performa')->updateOrInsert(
-            ['domba_id' => $domba->id],
-            [
-                'skor_performa' => min($skor, 1.0),
-                'status_data' => 'cukup',
-                'catatan_agregasi' => $isLangsung,
-                'terakhir_dihitung' => now(),
-            ]
-        );
+                return $ringkas;
+            });
     }
 }

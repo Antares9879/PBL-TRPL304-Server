@@ -356,6 +356,84 @@ Bila satu domba punya lebih dari satu entri pada tanggal yang sama (koreksi), pe
 }
 ```
 
+## 7. Modul 7 — Kekerabatan & Rekomendasi  *(pengganti Bagian 7 di `docs/kontrak-api-smart-breeding.md`)*
+
+| Method | Path | Role | Deskripsi |
+|---|---|---|---|
+| GET | `/kekerabatan/check?domba_a=&domba_b=` | Admin, Peternak | Mode 1 — cek pasangan spesifik |
+| GET | `/kekerabatan/recommend/{domba_id}` | Admin, Peternak | Mode 2 & 3 — rekomendasi ranking (`{domba_id}` wajib angka; selain itu 404) |
+
+Semua nilai F adalah F **anak hipotetik** dari pasangan jantan × betina. Label (dibandingkan pada F yang sudah dibulatkan 5 desimal):
+`aman` F < 0,03125 · `waspada` 0,03125 ≤ F ≤ 0,0625 · `berisiko` F > 0,0625.
+Setiap response sukses membawa `meta.batasan` (daftar kalimat yang **wajib ditampilkan** klien).
+
+### GET /kekerabatan/check
+| Param | Aturan |
+|---|---|
+| `domba_a`, `domba_b` | wajib, integer ≥ 1, ada di tabel `domba`, **berbeda**. Urutan bebas (server menormalisasi menurut jenis kelamin) |
+
+Kedua individu harus berjenis kelamin berbeda dan **terverifikasi** (pending → 422). Status `aktif`/`non_aktif` boleh.
+Pasangan di cache → baca cache; selain itu dihitung langsung untuk pasangan itu saja (`meta.sumber`: `cache` | `hitung_langsung`).
+
+```json
+{ "success": true,
+  "data": { "nilai_f": 0.0625, "label_risiko": "waspada", "tingkat_kepercayaan_data": "sedang" },
+  "meta": { "sumber": "cache", "batasan": ["..."] } }
+```
+`tingkat_kepercayaan_data` = nilai yang **lebih rendah** dari kedua individu. Per individu: pecahan slot leluhur yang diketahui pada 3 generasi (14 slot);
+`tinggi` ≥ 0,9 · `sedang` ≥ 0,5 · `rendah` selain itu. `is_foundation_stock` dihitung lengkap (F=0, bukan "tidak cukup data"); NULL tanpa flag = slot tidak diketahui.
+Individu dengan siklus pada silsilah (data buruk) dianggap tanpa tetua, kepercayaan `rendah`.
+
+### GET /kekerabatan/recommend/{domba_id}
+| Param | Nilai | Default | Keterangan |
+|---|---|---|---|
+| `mode` | `kekerabatan` \| `gabungan` | `kekerabatan` | di luar enum → 422 |
+| `profil` | `konservatif` \| `seimbang` \| `fokus_mutu` | `seimbang` | hanya dipakai bila `mode=gabungan`; di luar enum → 422 |
+| `limit` | integer 1–100 | 20 | |
+| `cursor` | opaque | — | **terikat mode+profil**; dipakai di mode lain → 422 |
+
+Basis boleh individu apa saja yang terverifikasi (tidak harus breeding stock). Kandidat = lawan jenis berstatus `breeding_stock` terverifikasi.
+Paginasi memakai **kursor keyset** (bukan `cursorPaginate()` bawaan); `meta.next_cursor`/`has_more` tetap sama seperti endpoint lain; kursor tetap opaque.
+
+**Mode 2** — urut `nilai_f` naik, lalu `domba_id` naik. Item: `domba_id, tag_id, nilai_f, label_risiko, tingkat_kepercayaan_data`.
+
+**Mode 3** — `indeks_gabungan = w1·(1 − F_normalized) + w2·skor_performa`, `F_normalized = min(F / 0,25, 1)`, `skor_performa` = rata-rata skor basis dan kandidat.
+Profil (w1/w2): konservatif 0,7/0,3 · seimbang 0,5/0,5 · fokus_mutu 0,3/0,7.
+Urutan: yang **berindeks** dulu (indeks turun, seri → F naik → id naik), baru yang **tanpa indeks** (F naik → id naik).
+`indeks_gabungan` = `null` bila basis **atau** kandidat berstatus `tidak_cukup`; tidak pernah diisi 0 atau 0,5.
+
+| Field tambahan Mode 3 | Arti |
+|---|---|
+| `skor_performa` | rata-rata skor basis & kandidat (0–1), `null` bila salah satu tidak cukup |
+| `skor_basis`, `skor_kandidat` | skor masing-masing (0–1) atau `null` |
+| `status_data_performa` / `status_data_basis` / `status_data_kandidat` | `cukup` \| `tidak_cukup` |
+| `agregasi_tidak_langsung` | `true` bila skor salah satu pihak (pejantan) memakai sinyal tidak langsung (rata-rata jumlah anak) |
+| `indeks_gabungan` | 0–1, 4 desimal, atau `null` |
+
+```json
+{ "success": true,
+  "data": [ { "domba_id": 34, "tag_id": "D-1998", "nilai_f": 0.0, "label_risiko": "aman", "tingkat_kepercayaan_data": "tinggi",
+              "skor_performa": 0.82, "skor_basis": 0.7, "skor_kandidat": 0.94, "status_data_performa": "cukup",
+              "status_data_basis": "cukup", "status_data_kandidat": "cukup", "agregasi_tidak_langsung": false, "indeks_gabungan": 0.91 } ],
+  "meta": { "next_cursor": "...", "has_more": true, "mode": "gabungan", "profil": "seimbang",
+            "sumber": "cache", "total_kandidat": 731, "batasan": ["..."] } }
+```
+
+**Skor performa (per individu, breeding stock aktif terverifikasi).** Trait: berat sapih (entri berberat pada umur 90–120 hari, paling dekat hari ke-105;
+seri/koreksi → `id` terbesar) dan rata-rata jumlah anak per kelahiran (induk = `langsung`; pejantan = `tidak_langsung`, bobot 0,5 dibanding 1).
+Normalisasi = **persentil per jenis kelamin** di antara individu yang punya trait itu; kelompok < 10 individu → trait dianggap tidak tersedia.
+`status_data = cukup` bila ≥ 1 trait tersedia (pejantan dengan hanya sinyal tidak langsung tetap `cukup`, ditandai `tidak_langsung`).
+
+| Kode | Kondisi |
+|---|---|
+| 200 | sukses (daftar kosong bila tidak ada kandidat) |
+| 401 | tanpa/tidak valid token |
+| 404 | `{domba_id}` bukan angka murni atau domba tidak ada |
+| 422 | parameter tidak valid; kursor tidak valid / milik mode lain; domba pending; pasangan sejenis (check) |
+
+> Implementasi: `app/Support/KekerabatanCalculator.php` (murni PHP), `app/Services/{Kekerabatan,Rekomendasi,PerformaScore}Service.php`, `app/Queries/{KekerabatanCache,Reproduksi,SkorPerforma}Query.php`.
+> Cache `kekerabatan_cache` hanya berisi jantan × betina breeding stock aktif terverifikasi; dipicu ulang lewat `RecomputeKekerabatanJob` (penuh/inkremental) dan `php artisan kekerabatan:recompute {--full|--domba=}`.
+
 ---
 
 ## 8. Modul 6 — Dashboard
