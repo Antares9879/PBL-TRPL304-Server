@@ -7,7 +7,7 @@ use App\Http\Controllers\Api\V1\DombaController;
 use App\Http\Controllers\Api\V1\KekerabatanApiController;
 use App\Http\Controllers\Api\V1\PedigreeApiController;
 use App\Http\Controllers\Api\V1\PerformaApiController;
-use App\Http\Controllers\Api\V1\PerkawinanController;
+use App\Http\Controllers\Api\V1\PerkawinanApiController;
 use App\Http\Controllers\Api\V1\UserController;
 use Illuminate\Support\Facades\Route;
 
@@ -36,9 +36,10 @@ Route::prefix('v1')->group(function () {
 
         // Modul 4: Riwayat Perkawinan
         Route::middleware('role:admin,peternak')->group(function () {
-            Route::get('perkawinan', [PerkawinanController::class, 'index']);
-            Route::post('perkawinan', [PerkawinanController::class, 'store']);
-            Route::post('perkawinan/{id}/laporkan-kelahiran', [PerkawinanController::class, 'laporkanKelahiran']);
+            Route::get('perkawinan', [PerkawinanApiController::class, 'index']);
+            Route::post('perkawinan', [PerkawinanApiController::class, 'store']);
+            Route::post('perkawinan/{perkawinan}/laporkan-kelahiran', [PerkawinanApiController::class, 'laporkanKelahiran'])
+                ->whereNumber('perkawinan');
         });
 
         // Modul 5: Pedigree

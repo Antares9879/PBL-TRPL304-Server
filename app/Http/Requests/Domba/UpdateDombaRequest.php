@@ -4,9 +4,11 @@ namespace App\Http\Requests\Domba;
 
 use App\Enums\JenisKelamin;
 use App\Enums\StatusDomba;
+use Illuminate\Foundation\Http\Attributes\FailOnUnknownFields;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
+#[FailOnUnknownFields]
 class UpdateDombaRequest extends FormRequest
 {
     public function authorize(): bool

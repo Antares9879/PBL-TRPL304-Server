@@ -5,6 +5,7 @@ use App\Support\ApiResponse;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -50,8 +51,21 @@ return Application::configure(basePath: dirname(__DIR__))
             }
         });
 
+        $exceptions->render(function (UniqueConstraintViolationException $e, Request $request) {
+            if ($request->is('api/*') || $request->expectsJson()) {
+                return ApiResponse::error('Data bertabrakan dengan data yang sudah ada', [], 409);
+            }
+        });
+
+        // ganti renderer NotFoundHttpException yang ada: Laravel mengubah ModelNotFoundException (route binding)
+        // menjadi NotFoundHttpException SEBELUM renderer kustom dicoba, sehingga renderer ModelNotFoundException
+        // kemungkinan tidak pernah terpanggil (belum dibuktikan di mesin Anda):
         $exceptions->render(function (NotFoundHttpException $e, Request $request) {
             if ($request->is('api/*') || $request->expectsJson()) {
+                if ($e->getPrevious() instanceof ModelNotFoundException) {
+                    return ApiResponse::error('Resource tidak ditemukan', [], 404);
+                }
+
                 return ApiResponse::error('Endpoint tidak ditemukan', [], 404);
             }
         });

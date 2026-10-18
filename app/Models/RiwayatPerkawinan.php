@@ -13,14 +13,15 @@ class RiwayatPerkawinan extends Model
 
     protected $table = 'riwayat_perkawinan';
 
-    /** `dilaporkan_oleh` tidak fillable: diisi dari user terautentikasi di Service. */
+    /**
+     * Hanya yang boleh datang dari deklarasi perkawinan. `tanggal_kelahiran`, `kondisi_induk`, dan
+     * `dilaporkan_oleh` SENGAJA tidak fillable: hanya PerkawinanService::laporkanKelahiran yang mengisinya.
+     */
     protected $fillable = [
         'sire_id',
         'dam_id',
         'blok_kandang',
         'tanggal_kawin',
-        'tanggal_kelahiran',
-        'kondisi_induk',
     ];
 
     protected function casts(): array
