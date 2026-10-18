@@ -327,6 +327,106 @@ Bila satu domba punya lebih dari satu entri pada tanggal yang sama (koreksi), pe
 ```
 > Anak dengan `kondisi: mati` tetap dicatat untuk keakuratan `jumlah_anak_per_kelahiran`, tapi tidak masuk populasi aktif (`status = non_aktif` otomatis).
 
+## 6. Modul 4 — Riwayat Perkawinan  *(pengganti Bagian 6 di `docs/kontrak-api-smart-breeding.md`)*
+
+| Method | Path | Role | Deskripsi |
+|---|---|---|---|
+| GET | `/perkawinan` | Admin, Peternak | Daftar record perkawinan (cursor pagination, `id ASC`) |
+| POST | `/perkawinan` | Admin, Peternak | Deklarasi perkawinan baru |
+| POST | `/perkawinan/{id}/laporkan-kelahiran` | Admin, Peternak | Lapor kelahiran (multi-anak), sekali per record |
+
+`{id}` wajib angka murni; selain itu atau tidak ada → 404. Tidak ada endpoint ubah/hapus: record perkawinan tidak bisa dihapus, dan laporan kelahiran **tidak bisa dikoreksi lewat API** (lihat Keterbatasan).
+
+### GET /perkawinan
+Query: `cursor`, `limit` (1–100, default 20), `sire_id`, `dam_id`, `sudah_melahirkan` (`true|false|1|0`). Parameter tidak valid → 422.
+Item: `id, sire_id, dam_id, blok_kandang, tanggal_kawin, tanggal_kelahiran, kondisi_induk, dilaporkan_oleh, created_at, updated_at`.
+
+### POST /perkawinan
+```json
+{ "sire_id": 12, "dam_id": 34, "tanggal_kawin": "2026-06-01", "blok_kandang": "Blok 2" }
+```
+| Field | Aturan |
+|---|---|
+| `sire_id` | wajib, ada, individu **jantan**, terverifikasi, **tidak non_aktif** |
+| `dam_id` | wajib, ada, individu **betina**, terverifikasi, **tidak non_aktif** |
+| `tanggal_kawin` | wajib `YYYY-MM-DD`, maksimal besok (toleransi zona waktu), tidak sebelum tanggal lahir kedua tetua (bila diketahui) |
+| `blok_kandang` | opsional, maks. 100 |
+
+`tanggal_kelahiran`, `kondisi_induk`, `dilaporkan_oleh` **tidak diterima** (diabaikan). `dilaporkan_oleh` baru terisi saat kelahiran dilaporkan; pembuat deklarasi tercatat di audit log (`create`).
+Perkawinan berulang pada tanggal berbeda sah. Deklarasi dengan `sire_id`+`dam_id`+`tanggal_kawin` yang sama persis → 409.
+
+| Status | Kondisi |
+|---|---|
+| 201 | tersimpan; `data` = item seperti di GET |
+| 401 | tanpa/tidak valid token |
+| 409 | perkawinan identik sudah tercatat ("Perkawinan yang sama sudah tercatat") |
+| 422 | validasi gagal (termasuk jenis kelamin salah, tetua pending/non_aktif, tanggal tidak wajar) |
+
+### POST /perkawinan/{id}/laporkan-kelahiran
+```json
+{
+  "tanggal_kelahiran": "2026-11-05",
+  "kondisi_induk": "baik",
+  "anak": [
+    { "jenis_kelamin": "jantan", "kondisi": "hidup", "bobot_lahir": 3.2 },
+    { "jenis_kelamin": "betina", "kondisi": "hidup", "bobot_lahir": 2.9, "tag_id": "LHR-002" },
+    { "jenis_kelamin": "jantan", "kondisi": "mati",  "bobot_lahir": null }
+  ]
+}
+```
+| Field | Aturan |
+|---|---|
+| `tanggal_kelahiran` | wajib `YYYY-MM-DD`, tidak sebelum `tanggal_kawin`, maksimal besok. **Tidak ada** jendela masa bunting |
+| `kondisi_induk` | wajib: `baik` \| `cukup` \| `lemah` |
+| `anak` | wajib, 1–8 item (batas 8 = asumsi tim) |
+| `anak[].jenis_kelamin` | wajib: `jantan` \| `betina` |
+| `anak[].kondisi` | wajib: `hidup` \| `mati` |
+| `anak[].bobot_lahir` | opsional, kg, 0,5–10, maks. 2 desimal (asumsi tim) |
+| `anak[].tag_id` | opsional, maks. 50, tidak boleh kembar dalam payload (tak peka huruf besar/kecil); **dilarang** untuk anak `mati` |
+
+Atribut lain (`sire_id`, `dam_id`, `status`, `status_verifikasi`, `sumber_entri`, `riwayat_perkawinan_id`, `dicatat_oleh`, `dilaporkan_oleh`) **tidak diterima dari request**.
+
+**Semua dalam satu transaksi (all-or-nothing)** dengan baris perkawinan dikunci. Efeknya:
+- baris perkawinan: `tanggal_kelahiran`, `kondisi_induk`, `dilaporkan_oleh` (dari token) terisi;
+- satu baris `domba` per anak (hidup **dan** mati): `sire_id`/`dam_id`/`riwayat_perkawinan_id` dari perkawinan, `sumber_entri = kelahiran_tercatat`, `tanggal_lahir = tanggal_kelahiran`, `kandang` = kandang induk, `ras` = ras tetua bila sama, `Cross` bila keduanya terisi dan berbeda, kosong bila salah satu tidak diketahui;
+- anak **hidup**: `status = aktif`, `status_verifikasi = pending`, `tag_id` NULL kecuali dikirim — admin melengkapi `tag_id` lewat `POST /domba/{id}/verify`;
+- anak **mati**: `status = non_aktif`, `status_verifikasi = terverifikasi` (tidak masuk antrean verifikasi), tetap dihitung dalam jumlah anak per kelahiran (Modul 7);
+- satu entri `performa_domba` per anak yang `bobot_lahir`-nya ada (`tanggal_catat` = tanggal lahir, `client_uuid` NULL, `dicatat_oleh` dari token);
+- audit log `laporkan_kelahiran` (sukses di dalam transaksi; kegagalan karena `tag_id` bentrok dicatat dengan `result = failed`).
+
+```json
+// Response 201 — urutan sama dengan array `anak` di request
+{ "success": true, "data": { "anak_tercatat": [
+  { "id": 601, "tag_id": null,       "jenis_kelamin": "jantan", "kondisi": "hidup", "status": "aktif",     "status_verifikasi": "pending",       "bobot_lahir": 3.2 },
+  { "id": 602, "tag_id": "LHR-002",  "jenis_kelamin": "betina", "kondisi": "hidup", "status": "aktif",     "status_verifikasi": "pending",       "bobot_lahir": 2.9 },
+  { "id": 603, "tag_id": null,       "jenis_kelamin": "jantan", "kondisi": "mati",  "status": "non_aktif", "status_verifikasi": "terverifikasi", "bobot_lahir": null }
+] } }
+```
+```json
+// Response 409 — tag_id bentrok dengan domba lain; SELURUH laporan dibatalkan, tidak ada yang tersimpan
+{ "success": false, "message": "tag_id sudah digunakan", "errors": { "anak.2.tag_id": ["tag_id sudah digunakan"] } }
+```
+
+| Status | Kondisi |
+|---|---|
+| 201 | seluruh anak tersimpan |
+| 401 | tanpa/tidak valid token |
+| 404 | perkawinan tidak ada atau `{id}` bukan angka murni |
+| 409 | kelahiran sudah dilaporkan ("Kelahiran sudah dilaporkan"), atau `tag_id` anak bentrok (rollback total) |
+| 422 | validasi gagal; `tanggal_kelahiran` sebelum `tanggal_kawin`; `tag_id` kembar dalam payload / pada anak mati |
+
+> Dampak ke Modul 7: laporan kelahiran **tidak** memicu recompute (anak baru pending/mati bukan kandidat). Rata-rata jumlah anak induk/pejantan berubah pada recompute skor performa terjadwal berikutnya (harian 02:00 WIB).
+> Keterbatasan: laporan hanya bisa dikirim sekali per perkawinan dan belum ada endpoint koreksi; pengiriman ulang setelah sukses (mis. respons hilang di jaringan) dijawab 409, bukan replay.
+
+Tambahan untuk Bagian 11 (Referensi Error):
+
+| `message` | Kode | Konteks |
+|---|---|---|
+| "Kelahiran sudah dilaporkan" | 409 | Laporan kelahiran kedua pada perkawinan yang sama |
+| "Perkawinan yang sama sudah tercatat" | 409 | Deklarasi identik (sire, dam, tanggal_kawin) |
+| "tag_id sudah digunakan" | 409 | (sudah ada) kini juga untuk `anak[].tag_id` pada laporan kelahiran |
+| "Data bertabrakan dengan data yang sudah ada" | 409 | Pelanggaran unique lain yang tidak ditangani spesifik |
+
 ---
 
 ## 7. Modul 7 — Kekerabatan & Rekomendasi
