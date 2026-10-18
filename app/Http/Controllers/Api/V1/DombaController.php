@@ -23,6 +23,7 @@ use App\Support\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class DombaController extends Controller
 {
@@ -161,8 +162,28 @@ class DombaController extends Controller
         $validated = $request->validated();
 
         $oldData = $domba->toArray();
+        $anakKelahiran = $domba->sumber_entri === SumberEntri::KelahiranTercatat;
 
-        // Cek tag_id jika berubah
+        if ($anakKelahiran) {
+            // Tetua & flag foundation anak kelahiran berasal dari riwayat perkawinan; verifikasi hanya mengubah status.
+            $galat = [];
+            foreach (['sire_id', 'dam_id'] as $kolom) {
+                if (($validated[$kolom] ?? null) !== null && (int) $validated[$kolom] !== (int) $domba->{$kolom}) {
+                    $galat[$kolom] = ['Tetua anak kelahiran_tercatat tidak dapat diubah lewat verifikasi (diambil dari riwayat perkawinan).'];
+                }
+            }
+            if (! empty($validated['is_foundation_stock'])) {
+                $galat['is_foundation_stock'] = ['Anak kelahiran_tercatat memiliki tetua tercatat dan tidak dapat dijadikan foundation stock.'];
+            }
+            if ($domba->tag_id === null && empty($validated['tag_id'])) {
+                $galat['tag_id'] = ['tag_id wajib diisi saat memverifikasi anak kelahiran.'];
+            }
+            if ($galat !== []) {
+                throw ValidationException::withMessages($galat);
+            }
+        }
+
+        // Cek tag_id jika berubah  (kode yang sudah ada, tidak diubah)
         if (isset($validated['tag_id']) && $validated['tag_id'] !== $domba->tag_id) {
             $exists = Domba::where('tag_id', $validated['tag_id'])->exists();
             if ($exists) {
@@ -171,9 +192,18 @@ class DombaController extends Controller
             $domba->tag_id = $validated['tag_id'];
         }
 
-        $domba->sire_id = $validated['sire_id'] ?? null;
-        $domba->dam_id = $validated['dam_id'] ?? null;
-        $domba->is_foundation_stock = $validated['is_foundation_stock'] ?? false;
+        if (! $anakKelahiran) {
+            // array_key_exists: kunci yang TIDAK dikirim tidak lagi menimpa nilai lama dengan NULL/false
+            if (array_key_exists('sire_id', $validated)) {
+                $domba->sire_id = $validated['sire_id'];
+            }
+            if (array_key_exists('dam_id', $validated)) {
+                $domba->dam_id = $validated['dam_id'];
+            }
+            if (array_key_exists('is_foundation_stock', $validated)) {
+                $domba->is_foundation_stock = (bool) $validated['is_foundation_stock'];
+            }
+        }
         $domba->status_verifikasi = StatusVerifikasi::Terverifikasi;
 
         $domba->save();
