@@ -387,6 +387,73 @@ class DombaCrudTest extends TestCase
             ->assertJsonPath('data.dam_id', $dam->id);
     }
 
+    public function test_admin_dapat_mengubah_status_domba(): void
+    {
+        // Arrange
+        $admin = User::factory()->admin()->create();
+        $domba = Domba::factory()->create(['status' => StatusDomba::Aktif]);
+
+        // Act
+        $response = $this->actingAs($admin)->putJson("/api/v1/domba/{$domba->id}", [
+            'status' => StatusDomba::NonAktif->value,
+        ]);
+
+        // Assert
+        $response->assertOk()
+            ->assertJsonPath('data.status', StatusDomba::NonAktif->value);
+
+        $this->assertDatabaseHas('domba', [
+            'id' => $domba->id,
+            'status' => StatusDomba::NonAktif->value,
+        ]);
+    }
+
+    public function test_update_domba_menolak_field_tidak_dikenal_dan_tidak_mencatat_sukses(): void
+    {
+        // Arrange
+        $admin = User::factory()->admin()->create();
+        $domba = Domba::factory()->create(['nama' => 'Nama Lama']);
+
+        // Act
+        $response = $this->actingAs($admin)->putJson("/api/v1/domba/{$domba->id}", [
+            'sheep_name' => 'Nama Baru',
+        ]);
+
+        // Assert
+        $response->assertUnprocessable()
+            ->assertJsonPath('success', false);
+
+        $this->assertDatabaseHas('domba', [
+            'id' => $domba->id,
+            'nama' => 'Nama Lama',
+        ]);
+        $this->assertDatabaseMissing('audit_log', [
+            'action' => 'update',
+            'object_table' => 'domba',
+            'object_id' => $domba->id,
+        ]);
+    }
+
+    public function test_update_domba_menolak_payload_kosong_dan_tidak_mencatat_sukses(): void
+    {
+        // Arrange
+        $admin = User::factory()->admin()->create();
+        $domba = Domba::factory()->create();
+
+        // Act
+        $response = $this->actingAs($admin)->putJson("/api/v1/domba/{$domba->id}", []);
+
+        // Assert
+        $response->assertUnprocessable()
+            ->assertJsonPath('success', false);
+
+        $this->assertDatabaseMissing('audit_log', [
+            'action' => 'update',
+            'object_table' => 'domba',
+            'object_id' => $domba->id,
+        ]);
+    }
+
     public function test_update_domba_dicatat_di_audit_log(): void
     {
         // Arrange

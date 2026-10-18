@@ -115,6 +115,8 @@ Cursor bersifat **opaque** — client tidak boleh mengasumsikan format internaln
 | GET | `/domba/import/{job_id}/status` | Admin | Polling status job import |
 | GET | `/domba/import/{job_id}/errors` | Admin | Daftar baris yang gagal diimpor + alasan |
 
+**PUT /domba/{id}** menerima field yang dikenal saja dan minimal satu field yang dapat diubah. Field tidak dikenal atau payload kosong menghasilkan `422` dan tidak dicatat sebagai update sukses.
+
 **GET /domba** — query params: `cursor`, `limit`, `status` (aktif/breeding_stock/non_aktif), `status_verifikasi`, `jenis_kelamin`, `ras`, `search` (cocok ke `tag_id`/`nama`)
 
 **POST /domba** (oleh peternak)

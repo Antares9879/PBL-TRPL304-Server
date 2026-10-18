@@ -112,10 +112,16 @@ class DombaController extends Controller
         }
 
         $validated = $request->validated();
+        if ($validated === []) {
+            return ApiResponse::error('Tidak ada data valid untuk diperbarui', [], 422);
+        }
 
         $oldData = $domba->toArray();
         $domba->fill($validated);
 
+        if (isset($validated['status'])) {
+            $domba->status = $validated['status'];
+        }
         if (isset($validated['sire_id'])) {
             $domba->sire_id = $validated['sire_id'];
         }
