@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\EnsureAktif;
 use App\Http\Middleware\EnsureRole;
 use App\Support\ApiResponse;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -25,6 +26,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // Register middleware aliases
         $middleware->alias([
             'role' => EnsureRole::class,
+            'aktif' => EnsureAktif::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

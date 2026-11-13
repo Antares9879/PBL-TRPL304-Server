@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\V1\AkunApiController;
 use App\Http\Controllers\Api\V1\AuditLogController;
 use App\Http\Controllers\Api\V1\AuthApiController;
 use App\Http\Controllers\Api\V1\DashboardController;
@@ -8,7 +9,7 @@ use App\Http\Controllers\Api\V1\KekerabatanApiController;
 use App\Http\Controllers\Api\V1\PedigreeApiController;
 use App\Http\Controllers\Api\V1\PerformaApiController;
 use App\Http\Controllers\Api\V1\PerkawinanApiController;
-use App\Http\Controllers\Api\V1\UserController;
+use App\Http\Controllers\Api\V1\UserApiController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function () {
@@ -17,9 +18,12 @@ Route::prefix('v1')->group(function () {
         ->middleware('throttle:login');
 
     // Protected routes
-    Route::middleware('auth:sanctum')->group(function () {
+    Route::middleware(['auth:sanctum', 'aktif'])->group(function () {
         Route::get('auth/me', [AuthApiController::class, 'me']);
         Route::post('auth/logout', [AuthApiController::class, 'logout']);
+        // Modul 8: ganti password sendiri (semua role). throttle inline: 5 percobaan/menit.
+        Route::post('auth/change-password', [AkunApiController::class, 'gantiPassword'])
+            ->middleware('throttle:5,1');
 
         // Modul 1: Manajemen Data Domba
         Route::middleware('role:admin,peternak')->group(function () {
@@ -65,9 +69,10 @@ Route::prefix('v1')->group(function () {
             Route::get('domba/import/{job_id}/errors', [DombaController::class, 'importErrors']);
 
             // Modul 8: Manajemen Pengguna
-            Route::get('users', [UserController::class, 'index']);
-            Route::post('users', [UserController::class, 'store']);
-            Route::put('users/{id}', [UserController::class, 'update']);
+            Route::get('users', [UserApiController::class, 'index']);
+            Route::post('users', [UserApiController::class, 'store']);
+            Route::put('users/{user}', [UserApiController::class, 'update'])->whereNumber('user');
+            Route::post('users/{user}/reset-password', [UserApiController::class, 'resetPassword'])->whereNumber('user');
 
             // Modul 16: Audit Log
             Route::get('audit-log', [AuditLogController::class, 'index']);

@@ -556,26 +556,66 @@ Normalisasi = **persentil per jenis kelamin** di antara individu yang punya trai
 
 ---
 
-## 9. Modul 8 — Manajemen Pengguna
+## 9. Modul 8 — Manajemen Pengguna  *(pengganti Bagian 9 di `docs/kontrak-api-smart-breeding.md`)*
+
+Semua endpoint **Admin saja** kecuali `POST /auth/change-password`. `{id}` wajib angka murni (selain itu / tidak ada → 404).
+Tidak ada `DELETE`: akun hanya **dinonaktifkan** (`status = non_aktif`). Reaktivasi lewat `PUT status = aktif`.
 
 | Method | Path | Role | Deskripsi |
 |---|---|---|---|
-| GET | `/users` | Admin | Daftar pengguna (cursor pagination, filter role/status) |
-| POST | `/users` | Admin | Tambah pengguna baru |
-| PUT | `/users/{id}` | Admin | Edit pengguna (termasuk `kandang_tugas`) |
+| GET | `/users` | Admin | Daftar pengguna (cursor pagination, `id ASC`) |
+| POST | `/users` | Admin | Buat akun (selalu `aktif`) |
+| PUT | `/users/{id}` | Admin | Ubah nama, email, role, kandang_tugas, status |
+| POST | `/users/{id}/reset-password` | Admin | Tetapkan password baru untuk akun LAIN |
+| POST | `/auth/change-password` | Admin, Peternak | Ganti password akun sendiri |
 
-**GET /users** — query params: `cursor`, `limit`, `role`, `status`, `search`
+### Item pengguna
+`id, nama, email, role, kandang_tugas, status (aktif|non_aktif), jumlah_entri, rincian_entri, created_at`. Password/hash tidak pernah dikirim.
+`rincian_entri` = `{performa, domba_dibuat, perkawinan, kelahiran_dilaporkan}`; `jumlah_entri` = jumlahnya (**nilai turunan**, bukan kolom).
+Definisi (ASUMSI TIM): `performa` = entri performa manual (ber-`client_uuid`) milik pengguna; `domba_dibuat`/`perkawinan` = aksi `create` sukses di audit log;
+`kelahiran_dilaporkan` = perkawinan yang kelahirannya dilaporkan pengguna. **Bukan metrik kinerja**: impor CSV, data simulasi, dan bobot lahir otomatis tidak terhitung;
+bergantung pada retensi audit log.
 
+### GET /users
+Query: `cursor`, `limit` (1–100, default 20), `role` (`admin|peternak`), `status` (`aktif|non_aktif`), `search` (nama/email, `%`/`_` dianggap huruf biasa, maks. 100). Tidak valid → 422.
+
+### POST /users
 ```json
-{
-  "success": true,
-  "data": [
-    { "id": 5, "nama": "Budi Santoso", "email": "...", "role": "peternak", "kandang_tugas": "Kandang A, Kandang B", "jumlah_entri": 142 }
-  ],
-  "meta": { "next_cursor": "...", "has_more": true }
-}
+{ "nama": "Budi", "email": "budi@x.test", "role": "peternak", "kandang_tugas": "Kandang A", "password": "Rahasia123" }
 ```
-> `jumlah_entri` adalah nilai turunan (agregat dari data yang dicatat pengguna terkait), bukan kolom tersimpan.
+`nama` ≤150, `email` ≤150 (di-trim & huruf kecil, unik), `role` enum, `kandang_tugas` ≤255 opsional, `password` min. 8 karakter, ada huruf dan angka, maks. 72 **byte**.
+`status` di payload diabaikan. Respons 201 = item pengguna.
+
+### PUT /users/{id}
+Hanya kolom yang diubah (`nama, email, role, kandang_tugas, status`). Field tak dikenal (termasuk `password`, `id`, `jumlah_entri`) dan payload kosong → 422;
+**klien tidak boleh mengirim balik objek respons utuh**. Nilai yang sama dengan sekarang bukan perubahan (200, tanpa audit).
+Perubahan role berlaku seketika (role dibaca dari DB tiap request). Menonaktifkan akun mencabut **semua** token akun itu.
+Aturan: admin tidak boleh menonaktifkan/menurunkan role **dirinya sendiri** (422 pada `status`/`role`); perubahan yang meninggalkan nol admin aktif → 409.
+
+### POST /users/{id}/reset-password
+`{ "password": "Baru12345" }`. Tidak boleh untuk akun sendiri (422). Mencabut semua token akun target. Respons 200 `{ "message": ... }`.
+
+### POST /auth/change-password
+`{ "password_lama": "...", "password_baru": "..." }`. Password lama salah → 422 (`password_lama`); baru harus berbeda dari lama. Token lain dicabut, token yang dipakai tetap hidup.
+Dibatasi 5 percobaan/menit (429).
+
+### Akun non_aktif (berlaku ke Auth, Bagian 2)
+- `POST /auth/login`: password benar tetapi akun nonaktif → **403 "Akun dinonaktifkan"**; password salah tetap 401 "Kredensial tidak valid".
+- Token milik akun nonaktif di endpoint terautentikasi mana pun → **401 "Akun dinonaktifkan"** (klien: perlakukan sebagai sesi berakhir → logout).
+- Respons `POST /auth/login` dan `GET /auth/me` **tidak berubah** (`id, nama, email, role, kandang_tugas`).
+
+| Status | Kondisi |
+|---|---|
+| 200/201 | sukses |
+| 401 | tanpa/tidak valid token; akun nonaktif |
+| 403 | peternak di endpoint admin; login akun nonaktif |
+| 404 | `{id}` bukan angka murni atau tidak ada |
+| 409 | "Harus tersisa minimal satu admin aktif" |
+| 422 | validasi gagal; email ganda; mengubah akun sendiri (status/role); reset password sendiri; payload kosong/field tak dikenal |
+| 429 | batas laju (login, change-password) |
+
+Tambahan Bagian 11 (Referensi Error): "Akun dinonaktifkan" (403 login / 401 token), "Harus tersisa minimal satu admin aktif" (409), "Email sudah digunakan." (422, `errors.email`).
+Tambahan Bagian 2: endpoint `POST /auth/change-password` dan semantik 401/403 akun nonaktif di atas.
 
 ## 10. Audit Log (Bagian 16, dokumen keamanan)
 
