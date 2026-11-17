@@ -22,6 +22,12 @@ class AuditLog extends Model
         'object_id',
         'result',
         'detail',
+        'event_type',
+        'route',
+        'method',
+        'status_code',
+        'request_id',
+        'ip_address',
     ];
 
     protected function casts(): array

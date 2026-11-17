@@ -22,13 +22,26 @@ class AuditLogger
         ?array $oldData = null,
         ?array $newData = null
     ): void {
-        $detail = $newData ?? [];
 
-        if ($oldData !== null) {
-            $detail['old'] = $oldData;
+        $abaikan = ['id', 'created_at', 'updated_at', 'alasan'];
+        $kritikal = ['sire_id', 'dam_id', 'status', 'status_verifikasi'];
+        $berubah = [];
+        foreach ($newData ?? [] as $k => $v) {
+            if (! in_array($k, $abaikan, true) && ($oldData[$k] ?? null) !== $v) {
+                $berubah[] = $k;
+            }
+        }
+        $detail = ['changed_fields' => $berubah];
+        if (array_key_exists('alasan', $newData ?? [])) {
+            $detail['alasan'] = $newData['alasan'];
         }
 
-        self::log($action, $objectTable, $objectId, 'success', $detail, $user?->id);
+        foreach (array_intersect($berubah, $kritikal) as $k) {
+            $detail['perubahan'][$k] = ['old' => $oldData[$k] ?? null, 'new' => $newData[$k]];
+        }
+
+        self::log($action, $objectTable, $objectId, 'success', $detail, $user?->id, null, $action === 'create' ? 201 : 200);
+
     }
 
     /**
@@ -37,29 +50,43 @@ class AuditLogger
      * @param  array<string, mixed>  $detail
      */
     public static function log(
-        string $action,
-        string $objectTable,
-        ?int $objectId = null,
-        string $result = 'success',
-        array $detail = [],
-        ?int $actorUserId = null
+        string $action, string $objectTable, ?int $objectId = null, string $result = 'success',
+        array $detail = [], ?int $actorUserId = null, ?string $eventType = null, ?int $statusCode = null,
     ): void {
-        // Get actor user ID from authenticated user if not provided
         if ($actorUserId === null && Auth::check()) {
             $actorUserId = Auth::id();
         }
-
-        // Sanitize detail: never store password/hash/token
-        $sanitizedDetail = self::sanitizeDetail($detail);
+        // queue worker/CLI tidak punya konteks HTTP; unit test tetap memakai request()
+        $req = (app()->runningInConsole() && ! app()->runningUnitTests()) ? null : request();
+        $bersih = self::sanitizeDetail($detail);
 
         AuditLog::create([
             'actor_user_id' => $actorUserId,
+            'event_type' => $eventType ?? self::eventTypeDari($action),
             'action' => $action,
             'object_table' => $objectTable,
             'object_id' => $objectId,
+            'route' => $req?->path(),
+            'method' => $req?->method(),
             'result' => $result,
-            'detail' => ! empty($sanitizedDetail) ? $sanitizedDetail : null,
+            'status_code' => $statusCode,
+            'request_id' => $req?->header('X-Request-ID'),
+            'ip_address' => $req?->ip(),
+            'detail' => $bersih !== [] ? $bersih : null,
         ]);
+    }
+
+    private static function eventTypeDari(string $action): ?string
+    {
+        return match ($action) {
+            'login' => 'LOGIN_SUCCESS', 'login_failed' => 'LOGIN_FAILED', 'logout' => 'LOGOUT',
+            'create', 'laporkan_kelahiran' => 'DATA_INSERT',
+            'update', 'verify' => 'DATA_UPDATE',
+            'deactivate', 'delete' => 'DATA_DELETE',
+            'access_denied' => 'UNAUTHORIZED_ACTION', 'role_change' => 'ROLE_CHANGED',
+            'bulk_import' => 'BULK_IMPORT',
+            default => null,
+        };
     }
 
     /**
