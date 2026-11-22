@@ -36,12 +36,13 @@ class AuthApiController extends Controller
             return ApiResponse::error('Kredensial tidak valid', [], 401);
         }
 
-        // Create token
-        $token = $user->createToken('auth-token')->plainTextToken;
+        // Create token (masa berlaku tetap menurut role, lihat AuthService::buatToken)
+        $sesi = $this->authService->buatToken($user);
 
-        // Return user data and token
+        // Return token, waktu kedaluwarsa, dan data user
         return ApiResponse::success([
-            'token' => $token,
+            'token' => $sesi['token'],
+            'expires_at' => $sesi['expires_at']->toIso8601String(),
             'user' => new UserResource($user),
         ], [], 200);
     }

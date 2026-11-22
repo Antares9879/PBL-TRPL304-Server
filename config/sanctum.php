@@ -44,13 +44,33 @@ return [
     | Expiration Minutes
     |--------------------------------------------------------------------------
     |
-    | This value controls the number of minutes until an issued token will be
-    | considered expired. This will override any values set in the token's
-    | "expires_at" attribute, but first-party sessions are not affected.
+    | PENGAMAN GLOBAL (dihitung dari created_at token). Masa berlaku utama ditetapkan
+    | per token lewat `masa_token_hari` di bawah (kolom expires_at). Nilai ini menjaga
+    | token lama yang expires_at-nya NULL tetap mati, dan menjadi batas atas untuk semua token.
+    | Default 43200 menit = 30 hari (sama dengan masa peternak).
+    | JANGAN dikosongkan/di-set 0 di .env: itu mematikan pengaman ini.
     |
     */
 
-    'expiration' => null,
+    'expiration' => (int) env('SANCTUM_EXPIRATION', 43200),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Masa Berlaku Token per Role (hari)  — KUNCI KUSTOM PROYEK, bukan bawaan Sanctum
+    |--------------------------------------------------------------------------
+    |
+    | Dipakai AuthService::buatToken() saat login. Fixed expiry (tidak diperpanjang saat dipakai).
+    | Nilai di sini ASUMSI TIM (disetujui): admin lebih pendek karena hak aksesnya lebih besar;
+    | peternak lebih panjang karena konektivitas kandang belum divalidasi dan antrean offline
+    | Modul 3 harus tetap bisa disinkronkan.
+    | Perubahan nilai hanya berlaku untuk token yang diterbitkan SETELAH perubahan.
+    |
+    */
+
+    'masa_token_hari' => [
+        'admin' => (int) env('SANCTUM_TOKEN_HARI_ADMIN', 7),
+        'peternak' => (int) env('SANCTUM_TOKEN_HARI_PETERNAK', 30),
+    ],
 
     /*
     |--------------------------------------------------------------------------
