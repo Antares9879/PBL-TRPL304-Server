@@ -4,10 +4,14 @@ namespace App\Services;
 
 use App\Exceptions\AkunNonaktifException;
 use App\Models\User;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\Hash;
 
 class AuthService
 {
+    /** Cadangan bila konfigurasi `sanctum.masa_token_hari` tidak memuat role pengguna: pilih yang terpendek (aman). */
+    private const MASA_TOKEN_CADANGAN_HARI = 7;
+
     /**
      * Attempt to authenticate a user with email and password.
      *
@@ -58,6 +62,27 @@ class AuthService
         );
 
         return $user;
+    }
+
+    /**
+     * Terbitkan token Sanctum dengan masa berlaku TETAP menurut role (fixed expiry, bukan sliding).
+     * Masa berlaku diatur di config/sanctum.php → `masa_token_hari` (admin 7 hari, peternak 30 hari).
+     * Kedaluwarsa disimpan di kolom personal_access_tokens.expires_at; Sanctum menolak token yang lewat
+     * batas itu (401) tanpa kode tambahan. Baris kedaluwarsa dibersihkan job terjadwal sanctum:prune-expired.
+     *
+     * @return array{token: string, expires_at: CarbonInterface}
+     */
+    public function buatToken(User $user): array
+    {
+        $hari = (int) config('sanctum.masa_token_hari.'.$user->role->value, self::MASA_TOKEN_CADANGAN_HARI);
+        $kedaluwarsa = now()->addDays($hari);
+
+        $token = $user->createToken('auth-token', ['*'], $kedaluwarsa);
+
+        return [
+            'token' => $token->plainTextToken,
+            'expires_at' => $kedaluwarsa,
+        ];
     }
 
     /**

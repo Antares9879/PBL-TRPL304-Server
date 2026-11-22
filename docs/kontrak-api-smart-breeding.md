@@ -18,6 +18,7 @@ Prefix `/v1` dipasang sejak awal di semua route — perubahan breaking di masa d
 - Endpoint yang gagal autentikasi → `401 Unauthorized`
 - Endpoint yang berhasil autentikasi tapi role tidak diizinkan → `403 Forbidden`
 - **Rate limiting login:** `POST /auth/login` dibatasi dua lapis (Laravel `throttle` middleware): **20 percobaan/menit per IP** dan **5 percobaan/menit per kombinasi email+IP**. Batas per IP wajib ada — batas email+IP saja bisa dilewati dengan mengganti-ganti email dari IP yang sama.
+- Masa berlaku token: token Sanctum berlaku tetap sejak login (tidak diperpanjang saat dipakai): admin 7 hari, peternak 30 hari. Token yang lewat batas ditolak 401 "Tidak terautentikasi" di endpoint terautentikasi mana pun. Tidak ada endpoint refresh token; klien login ulang dengan kredensial.
 
 ### 1.3 Response Envelope
 
@@ -85,20 +86,64 @@ Cursor bersifat **opaque** — client tidak boleh mengasumsikan format internaln
 
 | Method | Path | Role | Deskripsi |
 |---|---|---|---|
-| POST | `/auth/login` | Publik | Login, mengembalikan token Sanctum |
-| POST | `/auth/logout` | Admin, Peternak | Mencabut token aktif |
+| POST | `/auth/login` | Publik | Login, mengembalikan token Sanctum beserta waktu kedaluwarsanya |
+| POST | `/auth/logout` | Admin, Peternak | Mencabut token yang sedang dipakai |
 | GET | `/auth/me` | Admin, Peternak | Data pengguna yang sedang login (termasuk `role`) |
-
-**POST /auth/login**
+| POST | `/auth/change-password` | Admin, Peternak | Ganti password sendiri (lihat Bagian 9) |
+ 
+### POST /auth/login
 ```json
 // Request
 { "email": "...", "password": "..." }
 // Response 200
-{ "success": true, "data": { "token": "...", "user": { "id": 1, "nama": "...", "role": "admin" } } }
-// Response 401 jika kredensial salah
+{
+  "success": true,
+  "data": {
+    "token": "1|abc...",
+    "expires_at": "2026-12-22T09:15:00+00:00",
+    "user": { "id": 1, "nama": "...", "email": "...", "role": "admin", "kandang_tugas": null }
+  }
+}
 ```
-
+ 
+| Field `data` | Arti |
+|---|---|
+| `token` | Token Bearer; kirim di header `Authorization: Bearer <token>` |
+| `expires_at` | Waktu kedaluwarsa token, ISO 8601 (zona UTC, `+00:00`). Sama dengan waktu login + masa berlaku role |
+| `user` | `id, nama, email, role, kandang_tugas` (tidak berubah) |
+ 
+| Status | Kondisi |
+|---|---|
+| 200 | sukses |
+| 401 | kredensial salah ("Kredensial tidak valid") |
+| 403 | password benar tetapi akun non_aktif ("Akun dinonaktifkan") |
+| 422 | email/password tidak diisi atau format salah |
+| 429 | batas laju login terlampaui |
+ 
+### Masa berlaku token
+ 
+| Role | Masa berlaku | Keterangan |
+|---|---|---|
+| `peternak` | 30 hari | tetap sejak login |
+| `admin` | 7 hari | tetap sejak login |
+ 
+- **Fixed, bukan sliding:** memakai token tidak memperpanjang `expires_at`. Setelah lewat, klien wajib login ulang.
+- Nilai ini bisa diubah lewat konfigurasi server dan hanya berlaku untuk token yang diterbitkan setelah perubahan; klien **jangan** menanam angka hari, gunakan `expires_at` dari respons login.
+- Batas atas global 30 hari sejak token dibuat juga berlaku untuk semua token (termasuk token terbitan sebelum fitur ini, yang tidak punya `expires_at`).
+- Baris token kedaluwarsa dihapus dari database oleh job terjadwal (>24 jam setelah kedaluwarsa). Bagi klien, token kedaluwarsa dan token tidak dikenal sama-sama 401.
+### Perilaku klien yang diwajibkan
+- Simpan `token` dan `expires_at` di penyimpanan aman.
+- Saat aplikasi dibuka, panggil `GET /auth/me`. Bila **401** → anggap sesi berakhir, arahkan ke login.
+- Respons **401** dipakai untuk tiga kasus: tanpa token / token tidak valid, token kedaluwarsa, dan akun dinonaktifkan ("Akun dinonaktifkan"). Ketiganya diperlakukan sama: sesi berakhir.
+- **Antrean sinkronisasi lokal (Modul 3) tidak boleh dihapus saat 401.** Tahan antrean, login ulang, lalu lanjutkan sinkron; `client_uuid` mencegah duplikasi.
+### POST /auth/logout
+Mencabut token yang dipakai. Respons 200 `{ "success": true, "data": { "message": "Logout berhasil" } }`. 401 bila token tidak valid atau kedaluwarsa.
+ 
+### GET /auth/me
+Respons 200: `{ "success": true, "data": { "id", "nama", "email", "role", "kandang_tugas" } }`. 401 bila token tidak valid, kedaluwarsa, atau akun dinonaktifkan. Dipakai klien sebagai pemeriksaan sesi saat aplikasi dibuka.
+ 
 ---
+
 
 ## 3. Modul 1 — Manajemen Data Domba
 
@@ -636,11 +681,13 @@ Query params: `cursor`, `limit`, `action`, `object_table`, `actor_user_id`, `tan
 | "Anda tidak memiliki akses untuk aksi ini" | 403 | Role tidak sesuai |
 | "Field wajib diisi: {field}" | 422 | Validasi |
 | "Terlalu banyak percobaan, coba lagi nanti" | 429 | Rate limit login |
+| "Tidak terautentikasi" | 401 | Tanpa token, token tidak valid, atau **token kedaluwarsa** |
+| "Akun dinonaktifkan" | 403 / 401 | 403 saat login (password benar, akun nonaktif); 401 bila token milik akun nonaktif dipakai |
 
 ---
 
 ## Hal yang Masih Terbuka (Spesifik Kontrak API)
 
 - Batas maksimum ukuran file untuk `/domba/import` belum ditentukan (perlu disesuaikan dengan volume ±2000 baris + kapasitas hosting)
-- Kebijakan masa berlaku token Sanctum (expiry) belum diputuskan — default Sanctum tidak expire kecuali diatur eksplisit
+- Sliding expiry / refresh token ditunda; ditinjau ulang bila login ulang tiap 7/30 hari terbukti mengganggu pengguna.
 - Endpoint untuk mengelola preset bobot Mode 3 (jika nanti perlu dibuat dinamis oleh admin, bukan 3 preset tetap) belum masuk scope
