@@ -387,6 +387,76 @@ class DombaCrudTest extends TestCase
             ->assertJsonPath('data.dam_id', $dam->id);
     }
 
+    public function test_update_menolak_tetua_dengan_jenis_kelamin_yang_salah(): void
+    {
+        // Arrange
+        $admin = User::factory()->admin()->create();
+        $sire = Domba::factory()->betina()->create();
+        $dam = Domba::factory()->jantan()->create();
+        $domba = Domba::factory()->create();
+
+        // Act
+        $response = $this->actingAs($admin)->putJson("/api/v1/domba/{$domba->id}", [
+            'sire_id' => $sire->id,
+            'dam_id' => $dam->id,
+        ]);
+
+        // Assert
+        $response->assertStatus(422)
+            ->assertJsonValidationErrors(['sire_id', 'dam_id'])
+            ->assertJsonPath('errors.sire_id.0', 'sire_id harus individu berjenis kelamin jantan yang terdaftar.')
+            ->assertJsonPath('errors.dam_id.0', 'dam_id harus individu berjenis kelamin betina yang terdaftar.');
+        $this->assertDatabaseMissing('audit_log', [
+            'action' => 'update',
+            'object_table' => 'domba',
+            'object_id' => $domba->id,
+        ]);
+    }
+
+    public function test_update_menolak_domba_sebagai_sire_dirinya_sendiri(): void
+    {
+        // Arrange
+        $admin = User::factory()->admin()->create();
+        $domba = Domba::factory()->jantan()->create();
+
+        // Act
+        $response = $this->actingAs($admin)->putJson("/api/v1/domba/{$domba->id}", [
+            'sire_id' => $domba->id,
+        ]);
+
+        // Assert
+        $response->assertStatus(422)
+            ->assertJsonValidationErrors('sire_id')
+            ->assertJsonPath('errors.sire_id.0', 'sire_id tidak boleh merujuk ke domba itu sendiri.');
+        $this->assertDatabaseMissing('audit_log', [
+            'action' => 'update',
+            'object_table' => 'domba',
+            'object_id' => $domba->id,
+        ]);
+    }
+
+    public function test_update_menolak_domba_sebagai_dam_dirinya_sendiri(): void
+    {
+        // Arrange
+        $admin = User::factory()->admin()->create();
+        $domba = Domba::factory()->betina()->create();
+
+        // Act
+        $response = $this->actingAs($admin)->putJson("/api/v1/domba/{$domba->id}", [
+            'dam_id' => $domba->id,
+        ]);
+
+        // Assert
+        $response->assertStatus(422)
+            ->assertJsonValidationErrors('dam_id')
+            ->assertJsonPath('errors.dam_id.0', 'dam_id tidak boleh merujuk ke domba itu sendiri.');
+        $this->assertDatabaseMissing('audit_log', [
+            'action' => 'update',
+            'object_table' => 'domba',
+            'object_id' => $domba->id,
+        ]);
+    }
+
     public function test_admin_dapat_mengubah_status_domba(): void
     {
         // Arrange

@@ -149,74 +149,80 @@ class DombaController extends Controller
      */
     public function verify(VerifyDombaRequest $request, $id, AuditLogger $auditLogger): JsonResponse
     {
-        $domba = Domba::find($id);
-
-        if (! $domba) {
-            return ApiResponse::error('Resource tidak ditemukan', [], 404);
-        }
-
         $validated = $request->validated();
 
-        $oldData = $domba->toArray();
-        $anakKelahiran = $domba->sumber_entri === SumberEntri::KelahiranTercatat;
+        return DB::transaction(function () use ($request, $id, $auditLogger, $validated): JsonResponse {
+            $domba = Domba::query()->lockForUpdate()->find($id);
 
-        if ($anakKelahiran) {
-            // Tetua & flag foundation anak kelahiran berasal dari riwayat perkawinan; verifikasi hanya mengubah status.
-            $galat = [];
-            foreach (['sire_id', 'dam_id'] as $kolom) {
-                if (($validated[$kolom] ?? null) !== null && (int) $validated[$kolom] !== (int) $domba->{$kolom}) {
-                    $galat[$kolom] = ['Tetua anak kelahiran_tercatat tidak dapat diubah lewat verifikasi (diambil dari riwayat perkawinan).'];
+            if (! $domba) {
+                return ApiResponse::error('Resource tidak ditemukan', [], 404);
+            }
+
+            if ($domba->status_verifikasi === StatusVerifikasi::Terverifikasi) {
+                return ApiResponse::error('Domba sudah diverifikasi', [], 409);
+            }
+
+            $oldData = $domba->toArray();
+            $anakKelahiran = $domba->sumber_entri === SumberEntri::KelahiranTercatat;
+
+            if ($anakKelahiran) {
+                // Tetua & flag foundation anak kelahiran berasal dari riwayat perkawinan; verifikasi hanya mengubah status.
+                $galat = [];
+                foreach (['sire_id', 'dam_id'] as $kolom) {
+                    if (($validated[$kolom] ?? null) !== null && (int) $validated[$kolom] !== (int) $domba->{$kolom}) {
+                        $galat[$kolom] = ['Tetua anak kelahiran_tercatat tidak dapat diubah lewat verifikasi (diambil dari riwayat perkawinan).'];
+                    }
+                }
+                if (! empty($validated['is_foundation_stock'])) {
+                    $galat['is_foundation_stock'] = ['Anak kelahiran_tercatat memiliki tetua tercatat dan tidak dapat dijadikan foundation stock.'];
+                }
+                if ($domba->tag_id === null && empty($validated['tag_id'])) {
+                    $galat['tag_id'] = ['tag_id wajib diisi saat memverifikasi anak kelahiran.'];
+                }
+                if ($galat !== []) {
+                    throw ValidationException::withMessages($galat);
                 }
             }
-            if (! empty($validated['is_foundation_stock'])) {
-                $galat['is_foundation_stock'] = ['Anak kelahiran_tercatat memiliki tetua tercatat dan tidak dapat dijadikan foundation stock.'];
-            }
-            if ($domba->tag_id === null && empty($validated['tag_id'])) {
-                $galat['tag_id'] = ['tag_id wajib diisi saat memverifikasi anak kelahiran.'];
-            }
-            if ($galat !== []) {
-                throw ValidationException::withMessages($galat);
-            }
-        }
 
-        // Cek tag_id jika berubah  (kode yang sudah ada, tidak diubah)
-        if (isset($validated['tag_id']) && $validated['tag_id'] !== $domba->tag_id) {
-            $exists = Domba::where('tag_id', $validated['tag_id'])->exists();
-            if ($exists) {
-                return ApiResponse::error('tag_id sudah digunakan', [], 409);
+            // Cek tag_id jika berubah  (kode yang sudah ada, tidak diubah)
+            if (isset($validated['tag_id']) && $validated['tag_id'] !== $domba->tag_id) {
+                $exists = Domba::where('tag_id', $validated['tag_id'])->exists();
+                if ($exists) {
+                    return ApiResponse::error('tag_id sudah digunakan', [], 409);
+                }
+                $domba->tag_id = $validated['tag_id'];
             }
-            $domba->tag_id = $validated['tag_id'];
-        }
 
-        if (! $anakKelahiran) {
-            // array_key_exists: kunci yang TIDAK dikirim tidak lagi menimpa nilai lama dengan NULL/false
-            if (array_key_exists('sire_id', $validated)) {
-                $domba->sire_id = $validated['sire_id'];
+            if (! $anakKelahiran) {
+                // array_key_exists: kunci yang TIDAK dikirim tidak lagi menimpa nilai lama dengan NULL/false
+                if (array_key_exists('sire_id', $validated)) {
+                    $domba->sire_id = $validated['sire_id'];
+                }
+                if (array_key_exists('dam_id', $validated)) {
+                    $domba->dam_id = $validated['dam_id'];
+                }
+                if (array_key_exists('is_foundation_stock', $validated)) {
+                    $domba->is_foundation_stock = (bool) $validated['is_foundation_stock'];
+                }
             }
-            if (array_key_exists('dam_id', $validated)) {
-                $domba->dam_id = $validated['dam_id'];
-            }
-            if (array_key_exists('is_foundation_stock', $validated)) {
-                $domba->is_foundation_stock = (bool) $validated['is_foundation_stock'];
-            }
-        }
-        $domba->status_verifikasi = StatusVerifikasi::Terverifikasi;
+            $domba->status_verifikasi = StatusVerifikasi::Terverifikasi;
 
-        $domba->save();
+            $domba->save();
 
-        // tetua ikut berubah → keturunan yang sudah ada ikut terdampak → penuh; selain itu cukup inkremental
-        dispatch($domba->wasChanged(['sire_id', 'dam_id']) ? RecomputeKekerabatanJob::penuh() : RecomputeKekerabatanJob::inkremental($domba->id));
+            // tetua ikut berubah → keturunan yang sudah ada ikut terdampak → penuh; selain itu cukup inkremental
+            dispatch($domba->wasChanged(['sire_id', 'dam_id']) ? RecomputeKekerabatanJob::penuh() : RecomputeKekerabatanJob::inkremental($domba->id));
 
-        $auditLogger->logModelChange(
-            $request->user(),
-            'verify',
-            'domba',
-            $domba->id,
-            $oldData,
-            $domba->toArray()
-        );
+            $auditLogger->logModelChange(
+                $request->user(),
+                'verify',
+                'domba',
+                $domba->id,
+                $oldData,
+                $domba->toArray()
+            );
 
-        return ApiResponse::success(new DombaResource($domba));
+            return ApiResponse::success(new DombaResource($domba));
+        });
     }
 
     public function bulkVerify(BulkVerifyDombaRequest $request, AuditLogger $auditLogger): JsonResponse
