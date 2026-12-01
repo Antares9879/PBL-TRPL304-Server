@@ -112,7 +112,7 @@ class VerifyDombaTest extends TestCase
     {
         // Arrange
         $admin = User::factory()->admin()->create();
-        $domba = Domba::factory()->create(['tag_id' => 'OLD-TAG']);
+        $domba = Domba::factory()->pending()->create(['tag_id' => 'OLD-TAG']);
 
         // Act
         $response = $this->actingAs($admin)->postJson("/api/v1/domba/{$domba->id}/verify", [
@@ -133,7 +133,7 @@ class VerifyDombaTest extends TestCase
     {
         // Arrange
         $admin = User::factory()->admin()->create();
-        $domba = Domba::factory()->create(['tag_id' => 'SAME-TAG']);
+        $domba = Domba::factory()->pending()->create(['tag_id' => 'SAME-TAG']);
 
         // Act
         $response = $this->actingAs($admin)->postJson("/api/v1/domba/{$domba->id}/verify", [
@@ -178,31 +178,107 @@ class VerifyDombaTest extends TestCase
             ]);
     }
 
-    public function test_verifikasi_konkuren_hanya_berhasil_sekali(): void
+    public function test_verifikasi_mengembalikan_409_jika_domba_sudah_terverifikasi(): void
     {
         // Arrange
         $admin = User::factory()->admin()->create();
         $domba = Domba::factory()->pending()->create();
 
-        // Act - Simulasi dua request konkuren dengan lockForUpdate
+        // Simulasikan request pertama yang lebih dulu menyelesaikan verifikasi.
         DB::beginTransaction();
         $dombaLocked = Domba::where('id', $domba->id)->lockForUpdate()->first();
         $dombaLocked->status_verifikasi = StatusVerifikasi::Terverifikasi;
         $dombaLocked->save();
         DB::commit();
 
-        // Request kedua
+        // Act
         $response = $this->actingAs($admin)->postJson("/api/v1/domba/{$domba->id}/verify", [
             'tag_id' => 'DMB-CONCURRENT',
         ]);
 
-        // Assert - Request kedua tetap berhasil karena tidak ada pengecekan status
-        $response->assertStatus(200);
+        // Assert
+        $response->assertStatus(409)
+            ->assertJson([
+                'success' => false,
+                'message' => 'Domba sudah diverifikasi',
+            ]);
 
-        // Domba seharusnya tetap terverifikasi
         $this->assertDatabaseHas('domba', [
             'id' => $domba->id,
             'status_verifikasi' => StatusVerifikasi::Terverifikasi->value,
+            'tag_id' => $domba->tag_id,
+        ]);
+        $this->assertDatabaseMissing('audit_log', [
+            'action' => 'verify',
+            'object_table' => 'domba',
+            'object_id' => $domba->id,
+        ]);
+    }
+
+    public function test_verifikasi_menolak_tetua_dengan_jenis_kelamin_yang_salah(): void
+    {
+        // Arrange
+        $admin = User::factory()->admin()->create();
+        $sire = Domba::factory()->betina()->create();
+        $dam = Domba::factory()->jantan()->create();
+        $domba = Domba::factory()->pending()->create();
+
+        // Act
+        $response = $this->actingAs($admin)->postJson("/api/v1/domba/{$domba->id}/verify", [
+            'sire_id' => $sire->id,
+            'dam_id' => $dam->id,
+        ]);
+
+        // Assert
+        $response->assertStatus(422)
+            ->assertJsonValidationErrors(['sire_id', 'dam_id'])
+            ->assertJsonPath('errors.sire_id.0', 'sire_id harus individu berjenis kelamin jantan yang terdaftar.')
+            ->assertJsonPath('errors.dam_id.0', 'dam_id harus individu berjenis kelamin betina yang terdaftar.');
+        $this->assertDatabaseHas('domba', [
+            'id' => $domba->id,
+            'status_verifikasi' => StatusVerifikasi::Pending->value,
+        ]);
+    }
+
+    public function test_verifikasi_menolak_domba_sebagai_sire_dirinya_sendiri(): void
+    {
+        // Arrange
+        $admin = User::factory()->admin()->create();
+        $domba = Domba::factory()->jantan()->pending()->create();
+
+        // Act
+        $response = $this->actingAs($admin)->postJson("/api/v1/domba/{$domba->id}/verify", [
+            'sire_id' => $domba->id,
+        ]);
+
+        // Assert
+        $response->assertStatus(422)
+            ->assertJsonValidationErrors('sire_id')
+            ->assertJsonPath('errors.sire_id.0', 'sire_id tidak boleh merujuk ke domba itu sendiri.');
+        $this->assertDatabaseHas('domba', [
+            'id' => $domba->id,
+            'status_verifikasi' => StatusVerifikasi::Pending->value,
+        ]);
+    }
+
+    public function test_verifikasi_menolak_domba_sebagai_dam_dirinya_sendiri(): void
+    {
+        // Arrange
+        $admin = User::factory()->admin()->create();
+        $domba = Domba::factory()->betina()->pending()->create();
+
+        // Act
+        $response = $this->actingAs($admin)->postJson("/api/v1/domba/{$domba->id}/verify", [
+            'dam_id' => $domba->id,
+        ]);
+
+        // Assert
+        $response->assertStatus(422)
+            ->assertJsonValidationErrors('dam_id')
+            ->assertJsonPath('errors.dam_id.0', 'dam_id tidak boleh merujuk ke domba itu sendiri.');
+        $this->assertDatabaseHas('domba', [
+            'id' => $domba->id,
+            'status_verifikasi' => StatusVerifikasi::Pending->value,
         ]);
     }
 
@@ -212,7 +288,8 @@ class VerifyDombaTest extends TestCase
         $admin = User::factory()->admin()->create();
         $sire = Domba::factory()->jantan()->create();
         $dam = Domba::factory()->betina()->create();
-        $domba = Domba::factory()->create([
+        $domba = Domba::factory()->pending()->create([
+            'tag_id' => 'DMB-NULL-PARENTS',
             'sire_id' => $sire->id,
             'dam_id' => $dam->id,
         ]);
