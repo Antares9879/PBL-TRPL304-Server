@@ -56,3 +56,12 @@ If you discover a security vulnerability within Laravel, please send an e-mail t
 ## License
 
 The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+
+## Persyaratan Import Data Domba (XLSX/CSV)
+
+- Pastikan ekstensi PHP `zip` aktif di `php.ini` (`extension=zip`) untuk membaca dan membuat berkas `.xlsx`.
+- Atur batas unggahan di `php.ini`:
+  - `upload_max_filesize = 10M`
+  - `post_max_size = 12M`
+- Jalankan queue worker agar job impor diproses: `php artisan queue:work`
+- Pastikan `DB_QUEUE_RETRY_AFTER=600` di `.env` agar job impor dengan `timeout = 300` detik tidak diambil ulang oleh worker lain saat masih berjalan.

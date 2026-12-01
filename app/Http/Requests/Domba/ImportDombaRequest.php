@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Domba;
 
+use App\Support\DombaImportSchema;
 use Illuminate\Foundation\Http\FormRequest;
 
 class ImportDombaRequest extends FormRequest
@@ -11,10 +12,31 @@ class ImportDombaRequest extends FormRequest
         return true;
     }
 
+    /**
+     * @return array<string, list<string>>
+     */
     public function rules(): array
     {
         return [
-            'file' => ['required', 'file', 'mimes:csv,txt', 'max:5120'], // Max 5MB
+            'file' => [
+                'required',
+                'file',
+                'extensions:xlsx,csv',
+                'max:'.DombaImportSchema::MAKS_UKURAN_KB,
+            ],
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'file.required' => 'File import wajib diunggah.',
+            'file.file' => 'File import tidak valid.',
+            'file.extensions' => 'Format file harus .xlsx atau .csv.',
+            'file.max' => 'Ukuran file maksimal 10 MB.',
         ];
     }
 }

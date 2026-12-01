@@ -3,21 +3,17 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Enums\StatusDomba;
-use App\Enums\StatusImportJob;
 use App\Enums\StatusVerifikasi;
 use App\Enums\SumberEntri;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Domba\BulkVerifyDombaRequest;
 use App\Http\Requests\Domba\DeactivateDombaRequest;
-use App\Http\Requests\Domba\ImportDombaRequest;
 use App\Http\Requests\Domba\StoreDombaRequest;
 use App\Http\Requests\Domba\UpdateDombaRequest;
 use App\Http\Requests\Domba\VerifyDombaRequest;
 use App\Http\Resources\DombaResource;
-use App\Jobs\ImportDombaCsvJob;
 use App\Jobs\RecomputeKekerabatanJob;
 use App\Models\Domba;
-use App\Models\ImportJob;
 use App\Services\AuditLogger;
 use App\Support\ApiResponse;
 use Illuminate\Http\JsonResponse;
@@ -299,65 +295,5 @@ class DombaController extends Controller
         );
 
         return ApiResponse::success(new DombaResource($domba));
-    }
-
-    public function import(ImportDombaRequest $request): JsonResponse
-    {
-        $file = $request->file('file');
-        $path = $file->store('imports/domba');
-
-        $job = new ImportJob;
-        $job->user_id = $request->user()->id;
-        $job->status = StatusImportJob::Processing;
-        $job->total_baris = 0;
-        $job->berhasil = 0;
-        $job->gagal = 0;
-        $job->detail_gagal = [];
-        $job->save();
-
-        ImportDombaCsvJob::dispatch($job->id, $path);
-
-        return ApiResponse::success([
-            'job_id' => $job->id,
-            'status' => $job->status->value,
-        ], [], 202);
-    }
-
-    /**
-     * @param  string  $jobId
-     */
-    public function importStatus($jobId): JsonResponse
-    {
-        $job = ImportJob::find($jobId);
-
-        if (! $job) {
-            return ApiResponse::error('Job tidak ditemukan', [], 404);
-        }
-
-        return ApiResponse::success([
-            'job_id' => $job->id,
-            'status' => $job->status->value,
-            'total_baris' => $job->total_baris,
-            'berhasil' => $job->berhasil,
-            'gagal' => $job->gagal,
-        ]);
-    }
-
-    /**
-     * @param  string  $jobId
-     */
-    public function importErrors($jobId): JsonResponse
-    {
-        $job = ImportJob::find($jobId);
-
-        if (! $job) {
-            return ApiResponse::error('Job tidak ditemukan', [], 404);
-        }
-
-        return ApiResponse::success([
-            'job_id' => $job->id,
-            'gagal' => $job->gagal,
-            'errors' => $job->detail_gagal,
-        ]);
     }
 }

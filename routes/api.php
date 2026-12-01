@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\V1\AuditLogController;
 use App\Http\Controllers\Api\V1\AuthApiController;
 use App\Http\Controllers\Api\V1\DashboardController;
 use App\Http\Controllers\Api\V1\DombaController;
+use App\Http\Controllers\Api\V1\DombaImportApiController;
 use App\Http\Controllers\Api\V1\KekerabatanApiController;
 use App\Http\Controllers\Api\V1\PedigreeApiController;
 use App\Http\Controllers\Api\V1\PerformaApiController;
@@ -63,10 +64,11 @@ Route::prefix('v1')->group(function () {
             Route::post('domba/bulk-verify', [DombaController::class, 'bulkVerify']);
             Route::post('domba/{id}/deactivate', [DombaController::class, 'deactivate']);
 
-            // Import CSV routes (dapat dimplementasikan di tahapan akhir atau nanti)
-            Route::post('domba/import', [DombaController::class, 'import']);
-            Route::get('domba/import/{job_id}/status', [DombaController::class, 'importStatus']);
-            Route::get('domba/import/{job_id}/errors', [DombaController::class, 'importErrors']);
+            // Import data domba (XLSX/CSV)
+            Route::get('domba/import/template', [DombaImportApiController::class, 'template']);
+            Route::post('domba/import', [DombaImportApiController::class, 'store']);
+            Route::get('domba/import/{job}/status', [DombaImportApiController::class, 'status'])->whereUuid('job');
+            Route::get('domba/import/{job}/errors', [DombaImportApiController::class, 'errors'])->whereUuid('job');
 
             // Modul 8: Manajemen Pengguna
             Route::get('users', [UserApiController::class, 'index']);

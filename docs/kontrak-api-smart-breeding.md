@@ -156,7 +156,8 @@ Respons 200: `{ "success": true, "data": { "id", "nama", "email", "role", "kanda
 | POST | `/domba/{id}/verify` | Admin | Verifikasi entri pending |
 | POST | `/domba/bulk-verify` | Admin | Verifikasi massal (array id) |
 | POST | `/domba/{id}/deactivate` | Admin | Nonaktifkan domba (bukan hapus fisik) |
-| POST | `/domba/import` | Admin | Upload CSV, memicu job async |
+| GET | `/domba/import/template` | Admin | Unduh template XLSX impor data domba (sheet `Data` & `Panduan`) |
+| POST | `/domba/import` | Admin | Upload XLSX/CSV (maks 10 MB, 5.000 baris), memicu job async |
 | GET | `/domba/import/{job_id}/status` | Admin | Polling status job import |
 | GET | `/domba/import/{job_id}/errors` | Admin | Daftar baris yang gagal diimpor + alasan |
 
@@ -197,20 +198,30 @@ Respons 200: `{ "success": true, "data": { "id", "nama", "email", "role", "kanda
 ```
 > Tidak ada endpoint `DELETE`. Data tetap tersimpan (menjaga integritas silsilah) dan aksi tercatat di audit log. Reaktivasi dilakukan admin lewat `PUT /domba/{id}` dengan `status` baru.
 
+**GET /domba/import/template**
+Mengembalikan berkas `template-import-domba.xlsx` (`Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`) berisi sheet `Data` (header saja) dan sheet `Panduan`.
+
 **POST /domba/import**
 ```
 Content-Type: multipart/form-data
-file: <csv>
+file: <xlsx|csv> (maks 10 MB, maks 5.000 baris data)
 ```
 ```json
 // Response 202 (Accepted — job berjalan async, bukan langsung selesai)
-{ "success": true, "data": { "job_id": "abc-123", "status": "queued" } }
+{ "success": true, "data": { "job_id": "abc-123", "status": "queued", "total_baris": 123 } }
 ```
+> File tidak valid (ekstensi/magic bytes, ukuran > 10 MB, sheet `Data` tidak ada, header salah, 0 atau > 5.000 baris) mengembalikan `422` dengan `message: "File import tidak valid"` dan `errors.file`.
 
 **GET /domba/import/{job_id}/status**
 ```json
-{ "success": true, "data": { "status": "completed", "total_baris": 2000, "berhasil": 1985, "gagal": 15, "detail_gagal_url": "/domba/import/abc-123/errors" } }
+{ "success": true, "data": { "job_id": "abc-123", "status": "completed", "total_baris": 2000, "berhasil": 1985, "gagal": 15, "baris_diproses": 2000, "detail_gagal_url": "/domba/import/abc-123/errors" } }
 ```
+
+**GET /domba/import/{job_id}/errors**
+```json
+{ "success": true, "data": { "job_id": "abc-123", "gagal": 15, "errors": [{ "baris": 5, "tag_id": "RA-1", "kolom": "jenis_kelamin", "alasan": "jenis_kelamin harus jantan atau betina" }] } }
+```
+> Maksimal 1.000 item error pertama disimpan; bila terpotong, item ke-1.000 berisi ringkasan jumlah total error.
 
 ---
 
@@ -683,11 +694,11 @@ Query params: `cursor`, `limit`, `action`, `object_table`, `actor_user_id`, `tan
 | "Terlalu banyak percobaan, coba lagi nanti" | 429 | Rate limit login |
 | "Tidak terautentikasi" | 401 | Tanpa token, token tidak valid, atau **token kedaluwarsa** |
 | "Akun dinonaktifkan" | 403 / 401 | 403 saat login (password benar, akun nonaktif); 401 bila token milik akun nonaktif dipakai |
+| "File import tidak valid" | 422 | File unggahan `/domba/import` gagal validasi format, arsip, sheet, header, atau jumlah baris |
 
 ---
 
 ## Hal yang Masih Terbuka (Spesifik Kontrak API)
 
-- Batas maksimum ukuran file untuk `/domba/import` belum ditentukan (perlu disesuaikan dengan volume ±2000 baris + kapasitas hosting)
 - Sliding expiry / refresh token ditunda; ditinjau ulang bila login ulang tiap 7/30 hari terbukti mengganggu pengguna.
 - Endpoint untuk mengelola preset bobot Mode 3 (jika nanti perlu dibuat dinamis oleh admin, bukan 3 preset tetap) belum masuk scope
