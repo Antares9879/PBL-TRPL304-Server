@@ -3,8 +3,6 @@ services:
     build:
       context: .
       target: runtime
-    ports:
-      - "${APP_PORT:-8000}:80"
     environment:
       APP_ENV: ${APP_ENV:-local}
       APP_DEBUG: ${APP_DEBUG:-true}
@@ -16,11 +14,26 @@ services:
       DB_DATABASE: ${DB_DATABASE:-app}
       DB_USERNAME: ${DB_USERNAME:-app}
       DB_PASSWORD: ${DB_PASSWORD:-local-dev-password}
+    volumes:
+      - app_storage:/var/www/html/storage
     depends_on:
       db:
         condition: service_healthy
+    restart: unless-stopped
+
+  nginx:
+    build:
+      context: .
+      target: web
+    ports:
+      - "${APP_PORT:-8000}:80"
+    volumes:
+      - app_storage:/var/www/html/storage:ro
+    depends_on:
+      app:
+        condition: service_started
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://localhost/up"]
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/up"]
       interval: 30s
       timeout: 5s
       retries: 3
@@ -45,4 +58,5 @@ services:
     restart: unless-stopped
 
 volumes:
+  app_storage:
   mysql_data:
