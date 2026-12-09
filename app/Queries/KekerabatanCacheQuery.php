@@ -3,10 +3,11 @@
 namespace App\Queries;
 
 use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
 
 /**
  * Akses tabel kekerabatan_cache (composite PK; BUKAN model Eloquent) + pemuatan data masukan Modul 7.
- * Semua nilai lewat binding query builder; tidak ada interpolasi.
+ * Nilai query lewat binding; identifier dinamis dipilih hanya dari allow-list.
  */
 final class KekerabatanCacheQuery
 {
@@ -87,9 +88,11 @@ final class KekerabatanCacheQuery
      */
     public function untukBasis(int $dombaId, string $jenisKelamin): array
     {
-        [$kolomBasis, $kolomLawan] = $jenisKelamin === 'jantan'
-            ? ['pasangan_id_1', 'pasangan_id_2']
-            : ['pasangan_id_2', 'pasangan_id_1'];
+        [$kolomBasis, $kolomLawan] = match ($jenisKelamin) {
+            'jantan' => ['pasangan_id_1', 'pasangan_id_2'],
+            'betina' => ['pasangan_id_2', 'pasangan_id_1'],
+            default => throw new InvalidArgumentException('Jenis kelamin basis tidak valid.'),
+        };
 
         $hasil = [];
         foreach (DB::table('kekerabatan_cache')->where($kolomBasis, $dombaId)
