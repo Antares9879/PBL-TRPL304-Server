@@ -121,6 +121,38 @@ class DombaCrudTest extends TestCase
             ->assertJsonPath('data.0.nama', 'Si Keren');
     }
 
+    public function test_pencarian_tanda_persen_hanya_mencocokkan_tanda_persen_literal(): void
+    {
+        // Arrange
+        $admin = User::factory()->admin()->create();
+        Domba::factory()->create(['tag_id' => 'DMB-%-01', 'nama' => 'Target persen']);
+        Domba::factory()->create(['tag_id' => 'DMB-A-01', 'nama' => 'Tanpa simbol']);
+
+        // Act
+        $response = $this->actingAs($admin)->getJson('/api/v1/domba?search=%25');
+
+        // Assert
+        $response->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.tag_id', 'DMB-%-01');
+    }
+
+    public function test_pencarian_garis_bawah_hanya_mencocokkan_garis_bawah_literal(): void
+    {
+        // Arrange
+        $admin = User::factory()->admin()->create();
+        Domba::factory()->create(['tag_id' => 'DMB_01', 'nama' => 'Target garis bawah']);
+        Domba::factory()->create(['tag_id' => 'DMBA01', 'nama' => 'Tanpa simbol']);
+
+        // Act
+        $response = $this->actingAs($admin)->getJson('/api/v1/domba?search=_');
+
+        // Assert
+        $response->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.tag_id', 'DMB_01');
+    }
+
     public function test_daftar_domba_mendukung_cursor_pagination(): void
     {
         // Arrange
