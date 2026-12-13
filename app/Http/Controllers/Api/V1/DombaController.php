@@ -16,6 +16,7 @@ use App\Jobs\RecomputeKekerabatanJob;
 use App\Models\Domba;
 use App\Services\AuditLogger;
 use App\Support\ApiResponse;
+use App\Support\AturanUser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -41,10 +42,10 @@ class DombaController extends Controller
             $query->where('ras', $request->ras);
         }
         if ($request->filled('search')) {
-            $search = $request->search;
+            $search = '%'.AturanUser::escapeLike($request->search).'%';
             $query->where(function ($q) use ($search) {
-                $q->where('tag_id', 'like', "%{$search}%")
-                    ->orWhere('nama', 'like', "%{$search}%");
+                $q->where('tag_id', 'like', $search)
+                    ->orWhere('nama', 'like', $search);
             });
         }
 
