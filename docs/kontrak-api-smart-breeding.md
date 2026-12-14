@@ -677,9 +677,53 @@ Tambahan Bagian 2: endpoint `POST /auth/change-password` dan semantik 401/403 ak
 
 | Method | Path | Role | Deskripsi |
 |---|---|---|---|
-| GET | `/audit-log` | **Admin saja** | Daftar log aktivitas (cursor pagination, `id DESC`) |
+| GET | `/audit-log` | **Admin saja** (read-only) | Daftar log aktivitas (cursor pagination, `id DESC`) |
 
-Query params: `cursor`, `limit`, `action`, `object_table`, `actor_user_id`, `tanggal_dari`, `tanggal_sampai`
+**Query params (`GET /audit-log`):**
+- `cursor` (opsional, string): cursor opaque dari `meta.next_cursor`.
+- `limit` (opsional, integer `1–100`, default `20`): jumlah item per halaman.
+- `tanggal_dari`, `tanggal_sampai` (opsional, format `YYYY-MM-DD`, inklusif zona waktu `Asia/Jakarta` / WIB, maksimal rentang 90 hari):
+  - Tanpa keduanya → default 7 hari terakhir (hari ini dan 6 hari sebelumnya).
+  - Hanya `tanggal_dari` → `tanggal_sampai` otomatis hari ini.
+  - Hanya `tanggal_sampai` → `tanggal_dari` otomatis 6 hari sebelum `tanggal_sampai`.
+  - `tanggal_dari > tanggal_sampai` atau rentang > 90 hari → `422`.
+- `action` (opsional, string maks 50).
+- `object_table` (opsional, string maks 50).
+- `actor_user_id` (opsional, integer ≥ 1).
+- `result` (opsional, `success` | `failed` | `denied`).
+
+**Response `200 OK`:**
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "id": 102,
+      "timestamp": "2026-12-07T03:15:00+00:00",
+      "event_type": "DATA_INSERT",
+      "action": "create",
+      "object_table": "domba",
+      "object_id": 501,
+      "result": "success",
+      "status_code": 201,
+      "actor_user_id": 1,
+      "actor": { "id": 1, "nama": "Admin Utama", "email": "admin@smartbreeding.test" },
+      "route": "api/v1/domba",
+      "method": "POST",
+      "ip_address": "127.0.0.1",
+      "request_id": null,
+      "detail": { "changed_fields": ["tag_id", "nama"] }
+    }
+  ],
+  "meta": {
+    "next_cursor": "eyJpZCI6ODIsIl9wb2ludHNUb05leHRJdGVtcyI6dHJ1ZX0",
+    "has_more": true,
+    "tanggal_dari": "2026-12-01",
+    "tanggal_sampai": "2026-12-07"
+  }
+}
+```
+> `actor` bernilai `null` untuk aksi sistem otomatis (`actor_user_id: null`) atau login gagal tanpa akun terkait. Endpoint ini bersifat read-only (`POST`/`PUT`/`DELETE` mengembalikan `405`).
 
 ---
 
