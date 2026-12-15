@@ -1,7 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\V1\AkunApiController;
-use App\Http\Controllers\Api\V1\AuditLogController;
+use App\Http\Controllers\Api\V1\AuditLogApiController;
 use App\Http\Controllers\Api\V1\AuthApiController;
 use App\Http\Controllers\Api\V1\DashboardController;
 use App\Http\Controllers\Api\V1\DombaController;
@@ -77,7 +77,7 @@ Route::prefix('v1')->group(function () {
             Route::post('users/{user}/reset-password', [UserApiController::class, 'resetPassword'])->whereNumber('user');
 
             // Modul 16: Audit Log
-            Route::get('audit-log', [AuditLogController::class, 'index']);
+            Route::get('audit-log', [AuditLogApiController::class, 'index']);
         });
 
         // Modul 6: Dashboard
