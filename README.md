@@ -65,3 +65,21 @@ The Laravel framework is open-sourced software licensed under the [MIT license](
   - `post_max_size = 12M`
 - Jalankan queue worker agar job impor diproses: `php artisan queue:work`
 - Pastikan `DB_QUEUE_RETRY_AFTER=600` di `.env` agar job impor dengan `timeout = 300` detik tidak diambil ulang oleh worker lain saat masih berjalan.
+
+## Deploy ke Railway (Docker)
+
+`Dockerfile` stage terakhir (`production`) dibangun Railway lewat [railway.json](railway.json). Satu container menjalankan nginx, PHP-FPM, queue worker, dan scheduler (supervisord). `docker-compose.yml` tetap untuk lokal (`target: runtime` dan `web`).
+
+1. Buat project Railway, tambahkan service **MySQL** dan service dari repo ini.
+2. Variabel service aplikasi:
+   - `APP_KEY` (wajib; buat dengan `php artisan key:generate --show`)
+   - `APP_URL` (domain Railway)
+   - Database, pilih salah satu: `DB_URL=${{MySQL.MYSQL_URL}}`, atau isi `DB_HOST`/`DB_PORT`/`DB_DATABASE`/`DB_USERNAME`/`DB_PASSWORD` dari variabel MySQL. Bila keduanya kosong, entrypoint memetakan `MYSQLHOST`, `MYSQLPORT`, `MYSQLDATABASE`, `MYSQLUSER`, `MYSQLPASSWORD` otomatis.
+   - Opsional: `SANCTUM_TOKEN_HARI_ADMIN`, `SANCTUM_TOKEN_HARI_PETERNAK`, `RUN_MIGRATIONS=false` (migrasi otomatis aktif secara default).
+3. Buat akun admin pertama sekali saja lewat Railway shell (`UserSeeder` sengaja menolak berjalan di production):
+   ```bash
+   php artisan tinker --execute 'App\Models\User::forceCreate(["nama"=>"Admin","email"=>"admin@domain.com","password"=>"GantiPasswordKuat123","role"=>"admin","status"=>"aktif"]);'
+   ```
+4. Health check: `/up`. Log aplikasi ke stderr (terbaca di Railway Logs).
+
+Catatan: jalankan **satu replica** (migrasi, queue worker, dan file impor sementara berada di container yang sama).
