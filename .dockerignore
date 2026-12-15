@@ -13,3 +13,8 @@ storage/framework/sessions/*
 storage/framework/views/*
 .phpunit.cache
 .phpunit.result.cache
+tests
+docs
+docs.rar
+docker-compose.yml
+database/*.sqlite
