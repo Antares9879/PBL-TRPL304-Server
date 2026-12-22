@@ -152,7 +152,7 @@ Respons 200: `{ "success": true, "data": { "id", "nama", "email", "role", "kanda
 | GET | `/domba` | Admin, Peternak | Daftar domba (cursor pagination, filter, pencarian) |
 | GET | `/domba/{id}` | Admin, Peternak | Detail satu domba |
 | POST | `/domba` | Admin, Peternak | Tambah domba baru (peternak → status pending) |
-| PUT | `/domba/{id}` | Admin | Edit data domba (termasuk sire_id/dam_id) |
+| PUT | `/domba/{id}` | Admin | Edit data domba (termasuk sire_id/dam_id/is_foundation_stock) |
 | POST | `/domba/{id}/verify` | Admin | Verifikasi entri pending |
 | POST | `/domba/bulk-verify` | Admin | Verifikasi massal (array id) |
 | POST | `/domba/{id}/deactivate` | Admin | Nonaktifkan domba (bukan hapus fisik) |
@@ -162,6 +162,7 @@ Respons 200: `{ "success": true, "data": { "id", "nama", "email", "role", "kanda
 | GET | `/domba/import/{job_id}/errors` | Admin | Daftar baris yang gagal diimpor + alasan |
 
 **PUT /domba/{id}** menerima field yang dikenal saja dan minimal satu field yang dapat diubah. Field tidak dikenal atau payload kosong menghasilkan `422` dan tidak dicatat sebagai update sukses.
+Field `is_foundation_stock` dapat diubah pada endpoint ini. Kombinasi `is_foundation_stock=true` dengan `sire_id` atau `dam_id` tidak diperbolehkan; pada update valid yang menetapkan tetua, flag dinormalkan menjadi `false`. Tetua domba dengan `sumber_entri=kelahiran_tercatat` tidak dapat diubah lewat update. Penetapan tetua juga menolak pembentukan siklus silsilah. Perubahan `sire_id`, `dam_id`, atau `is_foundation_stock` memicu recompute kekerabatan penuh.
 
 **GET /domba** — query params: `cursor`, `limit`, `status` (aktif/breeding_stock/non_aktif), `status_verifikasi`, `jenis_kelamin`, `ras`, `search` (cocok ke `tag_id`/`nama`)
 
@@ -180,6 +181,7 @@ Respons 200: `{ "success": true, "data": { "id", "nama", "email", "role", "kanda
 // Response 200
 { "success": true, "data": { "id": 501, "status_verifikasi": "terverifikasi" } }
 ```
+Saat verifikasi, `is_foundation_stock=true` tidak boleh dipadukan dengan `sire_id` atau `dam_id`; kombinasi tersebut menghasilkan `422` dan tidak mengubah status verifikasi maupun tetua. Untuk domba bukan kelahiran tercatat, tetua yang sudah tersimpan dipertahankan jika `sire_id` atau `dam_id` dikirim sebagai `null`; tetua hanya dikosongkan secara sengaja bila verifikasi menetapkan `is_foundation_stock=true`. Perubahan `sire_id`, `dam_id`, atau `is_foundation_stock` memicu recompute kekerabatan penuh.
 
 **POST /domba/bulk-verify**
 ```json

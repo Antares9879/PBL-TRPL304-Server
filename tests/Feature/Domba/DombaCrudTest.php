@@ -4,6 +4,7 @@ namespace Tests\Feature\Domba;
 
 use App\Enums\StatusDomba;
 use App\Enums\StatusVerifikasi;
+use App\Enums\SumberEntri;
 use App\Models\Domba;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -417,6 +418,139 @@ class DombaCrudTest extends TestCase
         $response->assertStatus(200)
             ->assertJsonPath('data.sire_id', $sire->id)
             ->assertJsonPath('data.dam_id', $dam->id);
+    }
+
+    public function test_admin_dapat_mengubah_domba_menjadi_foundation_stock(): void
+    {
+        // Arrange
+        $admin = User::factory()->admin()->create();
+        $domba = Domba::factory()->create([
+            'is_foundation_stock' => false,
+            'sire_id' => null,
+            'dam_id' => null,
+        ]);
+
+        // Act
+        $response = $this->actingAs($admin)->putJson("/api/v1/domba/{$domba->id}", [
+            'is_foundation_stock' => true,
+        ]);
+
+        // Assert
+        $response->assertOk()
+            ->assertJsonPath('data.is_foundation_stock', true);
+
+        $this->assertDatabaseHas('domba', [
+            'id' => $domba->id,
+            'is_foundation_stock' => true,
+        ]);
+    }
+
+    public function test_admin_dapat_mematikan_flag_foundation_stock(): void
+    {
+        // Arrange
+        $admin = User::factory()->admin()->create();
+        $domba = Domba::factory()->foundation()->create();
+
+        // Act
+        $response = $this->actingAs($admin)->putJson("/api/v1/domba/{$domba->id}", [
+            'is_foundation_stock' => false,
+        ]);
+
+        // Assert
+        $response->assertOk()
+            ->assertJsonPath('data.is_foundation_stock', false);
+
+        $this->assertDatabaseHas('domba', [
+            'id' => $domba->id,
+            'is_foundation_stock' => false,
+        ]);
+    }
+
+    public function test_update_menolak_foundation_stock_yang_memiliki_tetua(): void
+    {
+        // Arrange
+        $admin = User::factory()->admin()->create();
+        $sire = Domba::factory()->jantan()->create();
+        $dam = Domba::factory()->betina()->create();
+        $domba = Domba::factory()->create([
+            'is_foundation_stock' => false,
+            'sire_id' => null,
+            'dam_id' => null,
+        ]);
+
+        // Act
+        $response = $this->actingAs($admin)->putJson("/api/v1/domba/{$domba->id}", [
+            'sire_id' => $sire->id,
+            'dam_id' => $dam->id,
+            'is_foundation_stock' => true,
+        ]);
+
+        // Assert
+        $response->assertUnprocessable()
+            ->assertJsonValidationErrors('is_foundation_stock')
+            ->assertJsonPath('errors.is_foundation_stock.0', 'Foundation stock tidak boleh memiliki induk.');
+
+        $this->assertDatabaseHas('domba', [
+            'id' => $domba->id,
+            'is_foundation_stock' => false,
+            'sire_id' => null,
+            'dam_id' => null,
+        ]);
+    }
+
+    public function test_update_menolak_siklus_silsilah(): void
+    {
+        // Arrange
+        $admin = User::factory()->admin()->create();
+        $orangTua = Domba::factory()->jantan()->create();
+        $anak = Domba::factory()->betina()->anakDari($orangTua, null)->create();
+
+        // Act
+        $response = $this->actingAs($admin)->putJson("/api/v1/domba/{$orangTua->id}", [
+            'dam_id' => $anak->id,
+        ]);
+
+        // Assert
+        $response->assertUnprocessable()
+            ->assertJsonValidationErrors('dam_id')
+            ->assertJsonPath('errors.dam_id.0', 'Tetua tidak boleh menjadi keturunan dari domba ini.');
+
+        $this->assertDatabaseHas('domba', [
+            'id' => $orangTua->id,
+            'sire_id' => null,
+            'dam_id' => null,
+        ]);
+    }
+
+    public function test_update_menolak_perubahan_induk_domba_kelahiran_tercatat(): void
+    {
+        // Arrange
+        $admin = User::factory()->admin()->create();
+        $sireLama = Domba::factory()->jantan()->create();
+        $damLama = Domba::factory()->betina()->create();
+        $sireBaru = Domba::factory()->jantan()->create();
+        $domba = Domba::factory()->create([
+            'sumber_entri' => SumberEntri::KelahiranTercatat,
+            'sire_id' => $sireLama->id,
+            'dam_id' => $damLama->id,
+            'is_foundation_stock' => false,
+        ]);
+
+        // Act
+        $response = $this->actingAs($admin)->putJson("/api/v1/domba/{$domba->id}", [
+            'sire_id' => $sireBaru->id,
+        ]);
+
+        // Assert
+        $response->assertUnprocessable()
+            ->assertJsonValidationErrors('sire_id')
+            ->assertJsonPath('errors.sire_id.0', 'Tetua domba kelahiran tercatat tidak dapat diubah.');
+
+        $this->assertDatabaseHas('domba', [
+            'id' => $domba->id,
+            'sire_id' => $sireLama->id,
+            'dam_id' => $damLama->id,
+        ]);
     }
 
     public function test_update_menolak_tetua_dengan_jenis_kelamin_yang_salah(): void

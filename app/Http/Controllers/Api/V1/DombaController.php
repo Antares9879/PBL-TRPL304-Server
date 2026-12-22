@@ -115,21 +115,51 @@ class DombaController extends Controller
         }
 
         $oldData = $domba->toArray();
+        $galatInduk = [];
+        if ($domba->sumber_entri === SumberEntri::KelahiranTercatat) {
+            foreach (['sire_id', 'dam_id'] as $kolom) {
+                if (array_key_exists($kolom, $validated) && $validated[$kolom] !== $oldData[$kolom]) {
+                    $galatInduk[$kolom] = ['Tetua domba kelahiran tercatat tidak dapat diubah.'];
+                }
+            }
+            if ($galatInduk !== []) {
+                throw ValidationException::withMessages($galatInduk);
+            }
+        }
+
         $domba->fill($validated);
 
         if (isset($validated['status'])) {
             $domba->status = $validated['status'];
         }
-        if (isset($validated['sire_id'])) {
-            $domba->sire_id = $validated['sire_id'];
+        foreach (['sire_id', 'dam_id', 'is_foundation_stock'] as $kolom) {
+            if (array_key_exists($kolom, $validated)) {
+                $domba->{$kolom} = $validated[$kolom];
+            }
         }
-        if (array_key_exists('dam_id', $validated)) {
-            $domba->dam_id = $validated['dam_id'];
+
+        foreach (['sire_id', 'dam_id'] as $kolom) {
+            $indukId = $domba->{$kolom};
+            if ($indukId !== null && $this->silsilahMencakupDomba((int) $indukId, (int) $domba->getKey())) {
+                $galatInduk[$kolom] = ['Tetua tidak boleh menjadi keturunan dari domba ini.'];
+            }
+        }
+        if ($galatInduk !== []) {
+            throw ValidationException::withMessages($galatInduk);
+        }
+
+        if ($domba->sire_id !== null || $domba->dam_id !== null) {
+            if ($domba->is_foundation_stock) {
+                throw ValidationException::withMessages([
+                    'is_foundation_stock' => ['Foundation stock tidak boleh memiliki induk.'],
+                ]);
+            }
+            $domba->is_foundation_stock = false;
         }
 
         $domba->save();
 
-        if ($domba->wasChanged(['sire_id', 'dam_id'])) {
+        if ($domba->wasChanged(['sire_id', 'dam_id', 'is_foundation_stock'])) {
             dispatch(RecomputeKekerabatanJob::penuh());
         }
 
@@ -164,6 +194,18 @@ class DombaController extends Controller
             }
 
             $oldData = $domba->toArray();
+            $effectiveSireId = array_key_exists('sire_id', $validated) ? $validated['sire_id'] : $domba->sire_id;
+            $effectiveDamId = array_key_exists('dam_id', $validated) ? $validated['dam_id'] : $domba->dam_id;
+            $effectiveFoundation = array_key_exists('is_foundation_stock', $validated)
+                ? (bool) $validated['is_foundation_stock']
+                : $domba->is_foundation_stock;
+
+            if ($effectiveFoundation && ($effectiveSireId !== null || $effectiveDamId !== null)) {
+                throw ValidationException::withMessages([
+                    'is_foundation_stock' => ['Foundation stock tidak boleh memiliki induk.'],
+                ]);
+            }
+
             $anakKelahiran = $domba->sumber_entri === SumberEntri::KelahiranTercatat;
 
             if ($anakKelahiran) {
@@ -195,15 +237,21 @@ class DombaController extends Controller
             }
 
             if (! $anakKelahiran) {
-                // array_key_exists: kunci yang TIDAK dikirim tidak lagi menimpa nilai lama dengan NULL/false
-                if (array_key_exists('sire_id', $validated)) {
-                    $domba->sire_id = $validated['sire_id'];
-                }
-                if (array_key_exists('dam_id', $validated)) {
-                    $domba->dam_id = $validated['dam_id'];
-                }
                 if (array_key_exists('is_foundation_stock', $validated)) {
                     $domba->is_foundation_stock = (bool) $validated['is_foundation_stock'];
+                }
+
+                if ($domba->is_foundation_stock) {
+                    $domba->sire_id = null;
+                    $domba->dam_id = null;
+                } else {
+                    // NULL atau field yang tidak dikirim tidak boleh menghapus tetua yang sudah tersimpan.
+                    if (array_key_exists('sire_id', $validated) && $validated['sire_id'] !== null) {
+                        $domba->sire_id = $validated['sire_id'];
+                    }
+                    if (array_key_exists('dam_id', $validated) && $validated['dam_id'] !== null) {
+                        $domba->dam_id = $validated['dam_id'];
+                    }
                 }
             }
             $domba->status_verifikasi = StatusVerifikasi::Terverifikasi;
@@ -211,7 +259,7 @@ class DombaController extends Controller
             $domba->save();
 
             // tetua ikut berubah → keturunan yang sudah ada ikut terdampak → penuh; selain itu cukup inkremental
-            dispatch($domba->wasChanged(['sire_id', 'dam_id']) ? RecomputeKekerabatanJob::penuh() : RecomputeKekerabatanJob::inkremental($domba->id));
+            dispatch($domba->wasChanged(['sire_id', 'dam_id', 'is_foundation_stock']) ? RecomputeKekerabatanJob::penuh() : RecomputeKekerabatanJob::inkremental($domba->id));
 
             $auditLogger->logModelChange(
                 $request->user(),
@@ -271,6 +319,37 @@ class DombaController extends Controller
             'berhasil' => $berhasil,
             'gagal' => $gagal,
         ]);
+    }
+
+    private function silsilahMencakupDomba(int $mulaiId, int $dombaId): bool
+    {
+        $dikunjungi = [];
+        $menunggu = [$mulaiId];
+
+        while ($menunggu !== []) {
+            $id = array_pop($menunggu);
+
+            if ($id === $dombaId) {
+                return true;
+            }
+            if (isset($dikunjungi[$id])) {
+                continue;
+            }
+            $dikunjungi[$id] = true;
+
+            $tetua = Domba::query()->find($id, ['id', 'sire_id', 'dam_id']);
+            if ($tetua === null) {
+                continue;
+            }
+            if ($tetua->sire_id !== null) {
+                $menunggu[] = (int) $tetua->sire_id;
+            }
+            if ($tetua->dam_id !== null) {
+                $menunggu[] = (int) $tetua->dam_id;
+            }
+        }
+
+        return false;
     }
 
     /**
