@@ -31,6 +31,23 @@ class StoreDombaRequest extends FormRequest
             'tanggal_lahir' => ['nullable', 'date'],
             'ras' => ['nullable', 'string', 'max:100'],
             'kandang' => ['nullable', 'string', 'max:100'],
+            'sire_id' => [
+                'nullable',
+                Rule::exists('domba', 'id')->where('jenis_kelamin', JenisKelamin::Jantan->value),
+            ],
+            'dam_id' => [
+                'nullable',
+                Rule::exists('domba', 'id')->where('jenis_kelamin', JenisKelamin::Betina->value),
+            ],
+            'is_foundation_stock' => ['nullable', 'boolean'],
+        ];
+    }
+
+    public function messages(): array
+    {
+        return [
+            'sire_id.exists' => 'sire_id harus individu berjenis kelamin jantan yang terdaftar.',
+            'dam_id.exists' => 'dam_id harus individu berjenis kelamin betina yang terdaftar.',
         ];
     }
 }
