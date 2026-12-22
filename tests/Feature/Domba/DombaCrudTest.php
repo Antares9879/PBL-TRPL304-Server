@@ -280,6 +280,56 @@ class DombaCrudTest extends TestCase
             ]);
     }
 
+    public function test_admin_dapat_membuat_domba_baru_dengan_sire_dan_dam(): void
+    {
+        // Arrange
+        $admin = User::factory()->admin()->create();
+        $sire = Domba::factory()->jantan()->create();
+        $dam = Domba::factory()->betina()->create();
+
+        // Act
+        $response = $this->actingAs($admin)->postJson('/api/v1/domba', [
+            'tag_id' => 'DMB-WITH-PARENTS',
+            'nama' => 'Domba dengan induk',
+            'jenis_kelamin' => 'betina',
+            'sire_id' => $sire->id,
+            'dam_id' => $dam->id,
+        ]);
+
+        // Assert
+        $response->assertCreated()
+            ->assertJsonPath('data.sire_id', $sire->id)
+            ->assertJsonPath('data.dam_id', $dam->id);
+
+        $this->assertDatabaseHas('domba', [
+            'tag_id' => 'DMB-WITH-PARENTS',
+            'sire_id' => $sire->id,
+            'dam_id' => $dam->id,
+        ]);
+    }
+
+    public function test_peternak_tidak_dapat_menetapkan_sire_dan_dam_saat_membuat_domba(): void
+    {
+        // Arrange
+        $peternak = User::factory()->peternak()->create();
+        $sire = Domba::factory()->jantan()->create();
+        $dam = Domba::factory()->betina()->create();
+
+        // Act
+        $response = $this->actingAs($peternak)->postJson('/api/v1/domba', [
+            'tag_id' => 'DMB-PETERNAK-PARENTS',
+            'jenis_kelamin' => 'betina',
+            'sire_id' => $sire->id,
+            'dam_id' => $dam->id,
+        ]);
+
+        // Assert
+        $response->assertUnprocessable();
+        $this->assertDatabaseMissing('domba', [
+            'tag_id' => 'DMB-PETERNAK-PARENTS',
+        ]);
+    }
+
     public function test_pembuatan_domba_dicatat_di_audit_log(): void
     {
         // Arrange

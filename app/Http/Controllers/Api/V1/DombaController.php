@@ -77,8 +77,30 @@ class DombaController extends Controller
     public function store(StoreDombaRequest $request, AuditLogger $auditLogger): JsonResponse
     {
         $validated = $request->validated();
+        $isAdmin = $request->user()->isAdmin();
+
+        if (! $isAdmin && (array_key_exists('sire_id', $validated)
+            || array_key_exists('dam_id', $validated)
+            || array_key_exists('is_foundation_stock', $validated))) {
+            throw ValidationException::withMessages([
+                'sire_id' => ['Tetua domba hanya dapat ditetapkan oleh admin.'],
+            ]);
+        }
+
+        $sireId = $validated['sire_id'] ?? null;
+        $damId = $validated['dam_id'] ?? null;
+        $isFoundation = (bool) ($validated['is_foundation_stock'] ?? false);
+
+        if ($isFoundation && ($sireId !== null || $damId !== null)) {
+            throw ValidationException::withMessages([
+                'is_foundation_stock' => ['Foundation stock tidak boleh memiliki induk.'],
+            ]);
+        }
 
         $domba = new Domba($validated);
+        $domba->sire_id = $sireId;
+        $domba->dam_id = $damId;
+        $domba->is_foundation_stock = $isFoundation;
         // Set default implicit values
         $domba->status = StatusDomba::Aktif;
         $domba->status_verifikasi = StatusVerifikasi::Pending;

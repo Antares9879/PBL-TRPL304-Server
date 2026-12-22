@@ -166,13 +166,16 @@ Field `is_foundation_stock` dapat diubah pada endpoint ini. Kombinasi `is_founda
 
 **GET /domba** — query params: `cursor`, `limit`, `status` (aktif/breeding_stock/non_aktif), `status_verifikasi`, `jenis_kelamin`, `ras`, `search` (cocok ke `tag_id`/`nama`)
 
-**POST /domba** (oleh peternak)
+**POST /domba** (oleh peternak atau admin)
 ```json
-// Request
+// Request peternak — tetua dan foundation stock tidak diterima
 { "tag_id": "D-2001", "nama": "...", "jenis_kelamin": "betina", "tanggal_lahir": "2026-01-10", "ras": "Dorper", "kandang": "Kandang A" }
-// Response 201 — sire_id/dam_id TIDAK diterima dari peternak, selalu null di sini, diisi admin saat verify
-{ "success": true, "data": { "id": 501, "status_verifikasi": "pending", ... } }
+// Request admin — tetua dapat ditetapkan saat pembuatan
+{ "tag_id": "D-2002", "nama": "...", "jenis_kelamin": "betina", "sire_id": 12, "dam_id": 34, "is_foundation_stock": false }
+// Response 201 — peternak selalu tanpa tetua; admin dapat menerima tetua yang dikirim saat create
+{ "success": true, "data": { "id": 501, "status_verifikasi": "pending", "sire_id": null, "dam_id": null, "is_foundation_stock": false } }
 ```
+Admin dapat membuat domba dengan `sire_id`, `dam_id`, dan `is_foundation_stock`. Tetua harus berjenis kelamin sesuai. Kombinasi foundation stock dengan tetua menghasilkan `422`. Peternak tidak boleh mengirim `sire_id`, `dam_id`, atau `is_foundation_stock` saat membuat domba.
 
 **POST /domba/{id}/verify** (khusus admin)
 ```json
