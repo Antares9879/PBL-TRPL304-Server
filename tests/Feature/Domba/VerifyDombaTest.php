@@ -3,10 +3,12 @@
 namespace Tests\Feature\Domba;
 
 use App\Enums\StatusVerifikasi;
+use App\Jobs\RecomputeKekerabatanJob;
 use App\Models\Domba;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
 
 class VerifyDombaTest extends TestCase
@@ -49,9 +51,43 @@ class VerifyDombaTest extends TestCase
         ]);
     }
 
+    public function test_verifikasi_dengan_induk_null_tetap_mempertahankan_tetua_yang_sudah_tersimpan(): void
+    {
+        // Arrange
+        $admin = User::factory()->admin()->create();
+        $sire = Domba::factory()->jantan()->create();
+        $dam = Domba::factory()->betina()->create();
+        $domba = Domba::factory()->pending()->create([
+            'sire_id' => $sire->id,
+            'dam_id' => $dam->id,
+        ]);
+
+        // Act
+        $response = $this->actingAs($admin)->postJson("/api/v1/domba/{$domba->id}/verify", [
+            'tag_id' => 'DMB-PRESERVE-PARENTS',
+            'sire_id' => null,
+            'dam_id' => null,
+            'is_foundation_stock' => false,
+        ]);
+
+        // Assert
+        $response->assertOk()
+            ->assertJsonPath('data.sire_id', $sire->id)
+            ->assertJsonPath('data.dam_id', $dam->id)
+            ->assertJsonPath('data.is_foundation_stock', false);
+
+        $this->assertDatabaseHas('domba', [
+            'id' => $domba->id,
+            'status_verifikasi' => StatusVerifikasi::Terverifikasi->value,
+            'sire_id' => $sire->id,
+            'dam_id' => $dam->id,
+        ]);
+    }
+
     public function test_admin_dapat_memverifikasi_domba_sebagai_foundation_stock(): void
     {
         // Arrange
+        Queue::fake();
         $admin = User::factory()->admin()->create();
         $domba = Domba::factory()->pending()->create();
 
@@ -66,6 +102,41 @@ class VerifyDombaTest extends TestCase
             ->assertJsonPath('data.is_foundation_stock', true)
             ->assertJsonPath('data.sire_id', null)
             ->assertJsonPath('data.dam_id', null);
+
+        Queue::assertPushed(
+            RecomputeKekerabatanJob::class,
+            fn (RecomputeKekerabatanJob $job): bool => $job->dombaId === null,
+        );
+    }
+
+    public function test_verifikasi_menolak_foundation_stock_yang_memiliki_induk(): void
+    {
+        // Arrange
+        $admin = User::factory()->admin()->create();
+        $sire = Domba::factory()->jantan()->create();
+        $dam = Domba::factory()->betina()->create();
+        $domba = Domba::factory()->pending()->create();
+
+        // Act
+        $response = $this->actingAs($admin)->postJson("/api/v1/domba/{$domba->id}/verify", [
+            'tag_id' => 'DMB-CONFLICT',
+            'sire_id' => $sire->id,
+            'dam_id' => $dam->id,
+            'is_foundation_stock' => true,
+        ]);
+
+        // Assert
+        $response->assertUnprocessable()
+            ->assertJsonValidationErrors('is_foundation_stock')
+            ->assertJsonPath('errors.is_foundation_stock.0', 'Foundation stock tidak boleh memiliki induk.');
+
+        $this->assertDatabaseHas('domba', [
+            'id' => $domba->id,
+            'status_verifikasi' => StatusVerifikasi::Pending->value,
+            'is_foundation_stock' => false,
+            'sire_id' => null,
+            'dam_id' => null,
+        ]);
     }
 
     public function test_verifikasi_domba_dicatat_di_audit_log(): void

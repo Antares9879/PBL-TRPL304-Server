@@ -26,6 +26,7 @@ class UpdateDombaRequest extends FormRequest
             'ras' => ['nullable', 'string', 'max:100'],
             'kandang' => ['nullable', 'string', 'max:100'],
             'status' => ['sometimes', Rule::enum(StatusDomba::class)],
+            'is_foundation_stock' => ['sometimes', 'boolean'],
             'sire_id' => [
                 'nullable',
                 Rule::exists('domba', 'id')->where('jenis_kelamin', JenisKelamin::Jantan->value),

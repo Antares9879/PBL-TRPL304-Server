@@ -25,7 +25,30 @@ class RekomendasiService
     ) {}
 
     /**
-     * @return array{items:list<array<string,mixed>>, next_cursor:?string, has_more:bool, sumber:string, total_kandidat:int}
+     * Menyusun halaman rekomendasi kandidat lawan jenis untuk Mode 2 atau Mode 3.
+     *
+     * Alur: pastikan basis sudah terverifikasi dan kursor cocok dengan mode/profil;
+     * ambil nilai F setiap pasangan dari cache atau hitung langsung; muat atribut
+     * performa basis dan kandidat sekaligus; lalu urutkan dan paginasi hasil.
+     * Basis tidak harus berstatus breeding stock, sedangkan kandidat mengikuti
+     * daftar breeding stock terverifikasi dari KekerabatanService.
+     *
+     * Pada Mode 3, skor performa pasangan adalah rata-rata skor basis dan kandidat.
+     * Jika salah satu pihak tidak memiliki data performa yang cukup, skor pasangan
+     * dan indeks gabungan tetap null, bukan diganti dengan nilai default.
+     *
+     * @param  Domba  $basis  Individu yang menjadi acuan rekomendasi.
+     * @param  ModeRekomendasi  $mode  Mode kekerabatan (F) atau gabungan (F dan performa).
+     * @param  ProfilBobot  $profil  Bobot komponen indeks gabungan pada Mode 3.
+     * @param  ?string  $kursor  Kursor opaque dari halaman sebelumnya, jika ada.
+     * @param  int  $limit  Jumlah maksimum item dalam halaman.
+     * @return array{
+     *     items:list<array<string,mixed>>,
+     *     next_cursor:?string,
+     *     has_more:bool,
+     *     sumber:string,
+     *     total_kandidat:int
+     * } Item telah diurutkan; total_kandidat menghitung seluruh kandidat sebelum paginasi.
      */
     public function rekomendasi(Domba $basis, ModeRekomendasi $mode, ProfilBobot $profil, ?string $kursor, int $limit): array
     {
@@ -46,6 +69,7 @@ class RekomendasiService
         }
 
         ['pasangan' => $pasangan, 'sumber' => $sumber] = $this->kekerabatan->pasanganBasis($basis);
+        // Atribut basis dan seluruh kandidat dimuat bersama agar skor Mode 3 dapat dihitung tanpa query per kandidat.
         $atribut = $this->cache->atributDenganSkor(array_merge(
             array_column($pasangan, 'lawan_id'),
             [$basis->id],
@@ -65,6 +89,7 @@ class RekomendasiService
             ];
 
             if ($gabungan) {
+                // Skor pasangan hanya bermakna bila data performa kedua individu cukup.
                 $skorB = ($skorBasis['status_data'] ?? null) === 'cukup' ? $skorBasis['skor_performa'] : null;
                 $skorK = ($a['status_data'] ?? null) === 'cukup' ? $a['skor_performa'] : null;
                 $skorP = ($skorB !== null && $skorK !== null) ? round(($skorB + $skorK) / 2, 4) : null;
@@ -85,6 +110,7 @@ class RekomendasiService
             $item[] = $baris;
         }
 
+        // Ranker menerapkan urutan mode yang sesuai dan melanjutkan hasil setelah kunci kursor.
         $h = RekomendasiRanker::halaman($item, $gabungan, $tuple, $limit);
 
         return [

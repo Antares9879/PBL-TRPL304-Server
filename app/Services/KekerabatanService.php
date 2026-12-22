@@ -28,6 +28,12 @@ class KekerabatanService
     /**
      * Mode 1. Urutan $a/$b bebas. Baca cache; bila pasangan tak ada di cache hitung langsung untuk pasangan itu saja.
      *
+     * Sebelum mencari hasil, metode ini memastikan kedua domba berbeda jenis kelamin
+     * dan sudah terverifikasi, lalu menormalkan urutan menjadi jantan × betina.
+     * Nilai sumber menjelaskan apakah hasil dibaca dari cache atau dihitung saat request.
+     *
+     * @param  Domba  $a  Individu pertama; urutannya tidak memengaruhi hasil.
+     * @param  Domba  $b  Individu kedua; harus berbeda jenis kelamin dari $a.
      * @return array{nilai_f:float, label_risiko:string, tingkat_kepercayaan_data:string, sumber:string}
      */
     public function cek(Domba $a, Domba $b): array
@@ -63,6 +69,11 @@ class KekerabatanService
      * Semua pasangan basis × lawan jenis breeding stock (Mode 2/3). Dari cache bila lengkap, selain itu hitung langsung
      * (≤ jumlah lawan jenis, bukan seluruh populasi).
      *
+     * Cache hanya digunakan bila basis termasuk breeding stock dan hasilnya mencakup
+     * semua kandidat yang masih layak. Jika tidak, seluruh pasangan untuk basis ini
+     * dihitung langsung agar daftar rekomendasi tetap lengkap.
+     *
+     * @param  Domba  $basis  Individu yang menjadi acuan perhitungan.
      * @return array{pasangan:list<array{lawan_id:int, nilai_f:float, label_risiko:string, tingkat_kepercayaan_data:string}>, sumber:string}
      */
     public function pasanganBasis(Domba $basis): array
@@ -107,6 +118,10 @@ class KekerabatanService
      * Recompute penuh: upsert seluruh jantan × betina breeding stock + hapus baris basi, SATU transaksi
      * (pembaca tidak pernah melihat cache setengah jadi).
      *
+     * Satu lock mencegah recompute bersamaan. Daftar breeding stock diambil sebelum
+     * transaksi, lalu setiap pasangan dihitung dan ditulis per batch; setelah itu
+     * entri yang tidak lagi mewakili pasangan layak dihapus.
+     *
      * @return array{baris:int, jantan:int, betina:int, detik:float, memori_mb:float}
      */
     public function hitungPenuh(): array
@@ -147,6 +162,11 @@ class KekerabatanService
      * Recompute inkremental satu individu: hapus semua pasangannya, lalu sisipkan ulang bila ia masih
      * breeding stock aktif terverifikasi. Dipakai setelah verify / deactivate.
      *
+     * Jika individu tidak lagi layak, seluruh entri cache yang melibatkannya dihapus.
+     * Jika masih layak, pasangan dengan semua breeding stock lawan jenis dihitung ulang;
+     * penghapusan dan penulisan dilakukan bersama dalam satu transaksi.
+     *
+     * @param  int  $dombaId  ID individu yang berubah status.
      * @return array{baris:int}
      */
     public function hitungInkremental(int $dombaId): array
@@ -184,7 +204,15 @@ class KekerabatanService
 
     // ------------------------------------------------------------------ internal
 
-    /** @return array{pasangan_id_1:int, pasangan_id_2:int, nilai_f:float, label_risiko:string, tingkat_kepercayaan_data:string, terakhir_dihitung:string} */
+    /**
+     * Menghitung satu pasangan jantan × betina dan membentuk baris cache yang konsisten.
+     *
+     * @param  KekerabatanCalculator  $k  Kalkulator yang menggunakan silsilah dan konfigurasi saat ini.
+     * @param  int  $jantanId  ID pejantan.
+     * @param  int  $betinaId  ID induk.
+     * @param  string  $stempel  Waktu perhitungan yang sama untuk seluruh batch.
+     * @return array{pasangan_id_1:int, pasangan_id_2:int, nilai_f:float, label_risiko:string, tingkat_kepercayaan_data:string, terakhir_dihitung:string}
+     */
     private function barisCache(KekerabatanCalculator $k, int $jantanId, int $betinaId, string $stempel): array
     {
         $f = $k->nilaiF($jantanId, $betinaId, $this->presisi());
@@ -199,6 +227,9 @@ class KekerabatanService
         ];
     }
 
+    /**
+     * Membuat kalkulator dari silsilah yang tersedia dan ambang kepercayaan konfigurasi.
+     */
     private function kalkulator(): KekerabatanCalculator
     {
         return new KekerabatanCalculator(
@@ -209,7 +240,10 @@ class KekerabatanService
         );
     }
 
-    /** Fungsi label yang SAMA untuk cache dan hitung-langsung (F sudah dibulatkan oleh nilaiF()). */
+    /**
+     * Menghasilkan label risiko yang sama untuk hasil cache dan hitung langsung.
+     * Nilai F sudah dibulatkan oleh KekerabatanCalculator::nilaiF().
+     */
     private function label(float $f): string
     {
         return KekerabatanCalculator::label(
@@ -225,10 +259,13 @@ class KekerabatanService
     }
 
     /**
+     * Menjalankan operasi penulisan cache dengan lock recompute bersama.
+     * Lock menserialisasi penulisan; waktu tunggu dan TTL diambil dari konfigurasi.
+     *
      * @template T
      *
      * @param  callable():T  $kerja
-     * @return T
+     * @return T Hasil callback setelah memperoleh lock.
      */
     private function denganLock(callable $kerja): mixed
     {
