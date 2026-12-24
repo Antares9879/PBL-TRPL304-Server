@@ -49,7 +49,7 @@ class BulkVerifyTest extends TestCase
         ]);
     }
 
-    public function test_bulk_verify_mengeset_is_foundation_stock_jika_tanpa_induk(): void
+    public function test_bulk_verify_tidak_mengeset_is_foundation_stock_dan_mempertahankan_induk_null_jika_tanpa_induk(): void
     {
         // Arrange
         $admin = User::factory()->admin()->create();
@@ -69,7 +69,9 @@ class BulkVerifyTest extends TestCase
 
         $this->assertDatabaseHas('domba', [
             'id' => $domba->id,
-            'is_foundation_stock' => true,
+            'is_foundation_stock' => false,
+            'sire_id' => null,
+            'dam_id' => null,
         ]);
     }
 

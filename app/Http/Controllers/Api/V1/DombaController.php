@@ -312,7 +312,9 @@ class DombaController extends Controller
                         $oldData = $domba->toArray();
 
                         $domba->status_verifikasi = StatusVerifikasi::Terverifikasi;
-                        $domba->is_foundation_stock = empty($domba->sire_id) && empty($domba->dam_id);
+                        if ($domba->sire_id !== null || $domba->dam_id !== null) {
+                            $domba->is_foundation_stock = false;
+                        }
                         $domba->save();
 
                         dispatch(RecomputeKekerabatanJob::inkremental($domba->id));
