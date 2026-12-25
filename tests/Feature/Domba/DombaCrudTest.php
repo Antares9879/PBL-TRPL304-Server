@@ -450,6 +450,32 @@ class DombaCrudTest extends TestCase
         ]);
     }
 
+    public function test_admin_dapat_mengupdate_domba_tanpa_field_nama(): void
+    {
+        // Arrange
+        $admin = User::factory()->admin()->create();
+        $domba = Domba::factory()->create([
+            'nama' => 'Nama Lama',
+            'kandang' => 'Kandang A',
+        ]);
+
+        // Act
+        $response = $this->actingAs($admin)->putJson("/api/v1/domba/{$domba->id}", [
+            'kandang' => 'Kandang B',
+        ]);
+
+        // Assert
+        $response->assertOk()
+            ->assertJsonPath('data.nama', 'Nama Lama')
+            ->assertJsonPath('data.kandang', 'Kandang B');
+
+        $this->assertDatabaseHas('domba', [
+            'id' => $domba->id,
+            'nama' => 'Nama Lama',
+            'kandang' => 'Kandang B',
+        ]);
+    }
+
     public function test_admin_dapat_mengupdate_sire_id_dan_dam_id(): void
     {
         // Arrange
