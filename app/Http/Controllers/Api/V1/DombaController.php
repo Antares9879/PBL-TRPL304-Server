@@ -331,9 +331,10 @@ class DombaController extends Controller
                         $berhasil[] = $id;
                     });
                 } catch (\Throwable $exception) {
+                    report($exception);
                     $gagal[] = [
                         'id' => $id,
-                        'alasan' => $exception->getMessage(),
+                        'alasan' => 'Gagal memverifikasi domba. Hubungi admin sistem.',
                     ];
                 }
             }
