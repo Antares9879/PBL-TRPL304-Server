@@ -25,7 +25,9 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         // Di belakang proxy Railway (TLS dihentikan di proxy): percayai X-Forwarded-* agar IP klien
         // (rate limit login, audit_log.ip_address) dan skema https benar.
-        $middleware->trustProxies(at: '*');
+        if ($proxies = env('TRUSTED_PROXIES')) {
+            $middleware->trustProxies(at: explode(',', $proxies));
+        }
 
         // Register middleware aliases
         $middleware->alias([

@@ -5,7 +5,10 @@ namespace Tests\Feature\Domba;
 use App\Enums\StatusVerifikasi;
 use App\Models\Domba;
 use App\Models\User;
+use App\Services\AuditLogger;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Exceptions;
+use RuntimeException;
 use Tests\TestCase;
 
 class BulkVerifyTest extends TestCase
@@ -124,7 +127,30 @@ class BulkVerifyTest extends TestCase
         $gagal = $response->json('data.gagal');
         $this->assertCount(1, $gagal);
         $this->assertEquals($invalidId, $gagal[0]['id']);
-        $this->assertNotEmpty($gagal[0]['alasan']);
+        $this->assertSame('Gagal memverifikasi domba. Hubungi admin sistem.', $gagal[0]['alasan']);
+    }
+
+    public function test_bulk_verify_melaporkan_exception_dan_menyembunyikan_pesan_internal(): void
+    {
+        // Arrange
+        Exceptions::fake([RuntimeException::class]);
+        $admin = User::factory()->admin()->create();
+        $domba = Domba::factory()->pending()->create();
+        $this->mock(AuditLogger::class, function ($mock): void {
+            $mock->shouldReceive('logModelChange')
+                ->once()
+                ->andThrow(new RuntimeException('detail database rahasia'));
+        });
+
+        // Act
+        $response = $this->actingAs($admin)->postJson('/api/v1/domba/bulk-verify', [
+            'ids' => [$domba->id],
+        ]);
+
+        // Assert
+        $response->assertOk()
+            ->assertJsonPath('data.gagal.0.alasan', 'Gagal memverifikasi domba. Hubungi admin sistem.');
+        Exceptions::assertReported(RuntimeException::class);
     }
 
     public function test_bulk_verify_dicatat_di_audit_log(): void
